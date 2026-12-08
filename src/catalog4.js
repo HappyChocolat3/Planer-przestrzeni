@@ -570,3 +570,116 @@ for (const k of ['kWall', 'kWallGlass', 'kWallFlap', 'kHood', 'mirror', 'mirrorC
 }
 // starą „Półkę ścienną” zastępuje nowa, z wyborem stylu (stare projekty nadal ją wyświetlą)
 if (CATALOG.shelfWall) CATALOG.shelfWall.hidden = true;
+
+// ===================== DLA KOTA – więcej słupków i domków =====================
+const pl = CAT.plush, ss = CAT.sisal;
+function roofHouse(item, m) {
+  const g = new THREE.Group();
+  const { w, d, h } = item.m;
+  const wallH = h * 0.6;
+  addBox(g, m('body'), w, wallH, d, 0, 0, 0);
+  const hole = new THREE.Mesh(new THREE.CircleGeometry(Math.min(w, wallH) * 0.3, 32), getMaterial('matt', '#2a2420'));
+  hole.position.set(0, wallH * 0.45, d / 2 + 0.002);
+  g.add(hole);
+  for (const s of [-1, 1]) {
+    const roof = addBox(g, m('roof'), Math.hypot(w / 2, h - wallH) + 0.04, 0.02, d + 0.06, 0, 0, 0);
+    roof.rotation.z = s * Math.atan2(h - wallH, w / 2);
+    roof.position.set(-s * w / 4, wallH + (h - wallH) / 2, 0);
+  }
+  addRounded(g, m('plush'), w - 0.04, 0.03, d - 0.04, 0.01, 0, 0.005, 0);
+  return g;
+}
+Object.assign(CATALOG, {
+  catPostCeiling: {
+    label: 'Drapak sufitowy (podłoga–sufit)', cat: 'Dla kota 🐈', icon: '┃', dims: { w: 45, d: 45, h: 250 },
+    slots: { plush: pl(), sisal: ss() }, params: { levels: { label: 'Liczba półek', min: 1, max: 6, def: 4 } },
+    build(item, m) {
+      const g = new THREE.Group();
+      const { w, d, h } = item.m;
+      addCyl(g, m('plush'), 0.14, 0.03, 0, 0, 0, 32);
+      post(g, m, 0, 0, 0.03, h - 0.03, 0.055);
+      addCyl(g, m('plush'), 0.1, 0.03, 0, h - 0.03, 0, 32);
+      const n = item.p?.levels ?? 4;
+      for (let i = 1; i <= n; i++) platform(g, m, (i % 2 ? 1 : -1) * w * 0.25, (h * i) / (n + 1), 0, w * 0.75, d * 0.75, true, i === n);
+      return g;
+    },
+  },
+  catPostDouble: {
+    label: 'Drapak podwójny z platformą', cat: 'Dla kota 🐈', icon: '╫', dims: { w: 60, d: 40, h: 90 },
+    slots: { plush: pl('#bfb6a8'), sisal: ss() },
+    build(item, m) {
+      const g = new THREE.Group();
+      const { w, d, h } = item.m;
+      addRounded(g, m('plush'), w, 0.04, d, 0.012, 0, 0, 0);
+      for (const s of [-1, 1]) post(g, m, s * (w / 2 - 0.1), 0, 0.04, h - 0.035, 0.045);
+      platform(g, m, 0, h - 0.035, 0, w, d, false);
+      platform(g, m, w / 2 - 0.12, h * 0.45, 0, w * 0.45, d * 0.8, false);
+      return g;
+    },
+  },
+  catPostCactus: {
+    label: 'Drapak kaktus', cat: 'Dla kota 🐈', icon: '🌵', dims: { w: 50, d: 40, h: 85 },
+    slots: { plush: pl('#e8dccb'), sisal: { label: 'Kaktus (sizal)', mat: 'sisal', color: '#7fa36b' } },
+    build(item, m) {
+      const g = new THREE.Group();
+      const { w, h } = item.m;
+      addCyl(g, m('plush'), w * 0.38, 0.05, 0, 0, 0, 32);
+      post(g, m, 0, 0, 0.05, h, 0.07);
+      for (const [s, y0, y1] of [[-1, 0.3, 0.55], [1, 0.45, 0.7]]) {
+        const arm = addCyl(g, m('sisal'), 0.045, 0.14, s * 0.12, y0 * h, 0, 16);
+        arm.rotation.z = s * Math.PI / 2;
+        arm.position.set(s * 0.12, y0 * h, 0);
+        post(g, m, s * 0.19, 0, y0 * h, y1 * h, 0.045);
+      }
+      return g;
+    },
+  },
+  catHouseCube: {
+    label: 'Domek-kostka pluszowy', cat: 'Dla kota 🐈', icon: '▣', dims: { w: 45, d: 45, h: 45 },
+    slots: { plush: pl('#b8b2a7') },
+    build(item, m) {
+      const g = new THREE.Group();
+      catHouse(g, m, 0, 0, 0, Math.min(item.m.w, item.m.h));
+      addRounded(g, m('plush'), item.m.w - 0.03, 0.05, item.m.d - 0.03, 0.02, 0, Math.min(item.m.w, item.m.h), 0);
+      return g;
+    },
+  },
+  catHouseRoof: {
+    label: 'Domek z daszkiem (drewniany)', cat: 'Dla kota 🐈', icon: '⌂', dims: { w: 50, d: 45, h: 55 },
+    slots: { body: { label: 'Ściany', mat: 'oakLight', color: '#ffffff' }, roof: { label: 'Dach', mat: 'matt', color: '#4a4d50' }, plush: pl() },
+    build: roofHouse,
+  },
+  catHouseCave: {
+    label: 'Domek-jaskinia (filcowy)', cat: 'Dla kota 🐈', icon: '◓', dims: { w: 45, d: 45, h: 35 },
+    slots: { plush: { label: 'Filc', mat: 'fabric', color: '#8a9199' } },
+    build(item, m) {
+      const g = new THREE.Group();
+      const { w, d, h } = item.m;
+      const mat = m('plush').clone();
+      mat.side = THREE.DoubleSide;
+      const dome = new THREE.Mesh(new THREE.SphereGeometry(w / 2, 32, 16, 0, Math.PI * 2, 0, Math.PI / 2), mat);
+      dome.scale.set(1, h / (w / 2), d / w);
+      dome.castShadow = true;
+      g.add(dome);
+      const hole = new THREE.Mesh(new THREE.CircleGeometry(Math.min(w, h) * 0.28, 32), getMaterial('matt', '#2a2420'));
+      hole.position.set(0, h * 0.35, d / 2 - 0.02);
+      g.add(hole);
+      return g;
+    },
+  },
+  catHouseTower: {
+    label: 'Wieża z dwoma domkami', cat: 'Dla kota 🐈', icon: '▥', dims: { w: 50, d: 45, h: 120 },
+    slots: { plush: pl('#c9c1b4'), sisal: ss() },
+    build(item, m) {
+      const g = new THREE.Group();
+      const { w, d, h } = item.m;
+      const s = Math.min(w, d, h * 0.33);
+      catHouse(g, m, 0, 0, 0, s);
+      catHouse(g, m, 0, s, 0, s);
+      post(g, m, w / 2 - 0.06, 0, 2 * s, h - 0.035, 0.045);
+      post(g, m, -w / 2 + 0.06, 0, 2 * s, h - 0.035, 0.045);
+      platform(g, m, 0, h - 0.035, 0, w, d, true, true);
+      return g;
+    },
+  },
+});

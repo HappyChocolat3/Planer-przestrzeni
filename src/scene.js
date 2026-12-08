@@ -753,9 +753,17 @@ export class Viewer {
         if (item.locked) return;
         if (item.type === 'wall' && this.mode === '3d') return; // w 3D ściany nie przesuwamy (łatwo o pomyłkę)
         if (item.type === 'room' && !item.movable) return; // pomieszczenie tylko zaznaczamy
-        const p = this.floorPoint(ev);
-        if (!p) return;
-        drag = { id, dx: item.x / 100 - p.x, dz: item.z / 100 - p.z, moved: false };
+        const host = CATALOG[item.type]?.wallMount ? this.hostWall(item) : null;
+        if (host) {
+          // element wiszący: przesuwanie po powierzchni ściany (w bok i w górę/dół), nigdy przez ścianę
+          drag = { id, host, moved: false, start: { along: host.along, elev: item.elev ?? 0 } };
+          drag.p0 = this.wallPoint(ev, host);
+          if (!drag.p0) return;
+        } else {
+          const p = this.floorPoint(ev);
+          if (!p) return;
+          drag = { id, dx: item.x / 100 - p.x, dz: item.z / 100 - p.z, moved: false };
+        }
         this.controls.enabled = false;
         el.setPointerCapture(ev.pointerId);
       }
@@ -782,6 +790,19 @@ export class Viewer {
         return;
       }
       if (!drag) return;
+      if (drag.host) {
+        if (!drag.moved && Math.hypot(ev.clientX - down.x, ev.clientY - down.y) < 4) return;
+        drag.moved = true;
+        const q = this.wallPoint(ev, drag.host);
+        if (!q) return;
+        const item = this.store.item(drag.id);
+        this.moveOnWall(item, drag.host, drag.start.along + (q.along - drag.p0.along), drag.start.elev + (q.y - drag.p0.y));
+        const o = this.objects.get(item.id);
+        o.position.set(item.x / 100, (item.elev ?? 0) / 100 + this.levelElev(item.level), item.z / 100);
+        this.updateSelection();
+        this.onItemMoved(item, false);
+        return;
+      }
       const p = this.floorPoint(ev);
       if (!p) return;
       if (!drag.moved && Math.hypot(ev.clientX - down.x, ev.clientY - down.y) < 4) return;
@@ -823,6 +844,54 @@ export class Viewer {
     };
     el.addEventListener('pointerup', end);
     el.addEventListener('pointercancel', end);
+  }
+
+  /** Ściana, na której wisi element: { wall, side, along } albo null. */
+  hostWall(item) {
+    let best = null, bd = 12;
+    for (const w of this.store.project.items) {
+      if (w.type !== 'wall' || this.level(w.level).id !== this.level(item.level).id) continue;
+      const a = deg(w.rot), ux = Math.cos(a), uz = Math.sin(a);
+      const vx = item.x - w.x, vz = item.z - w.z;
+      const along = vx * ux + vz * uz, perp = -vx * uz + vz * ux;
+      const off = w.d / 2 + item.d / 2;
+      const err = Math.abs(Math.abs(perp) - off);
+      if (err < bd && Math.abs(along) <= w.w / 2 + 5) { bd = err; best = { wall: w, side: perp >= 0 ? 1 : -1, along }; }
+    }
+    return best;
+  }
+
+  /** Punkt na licu ściany pod kursorem: { along (cm wzdłuż ściany), y (cm nad podłogą poziomu) }. */
+  wallPoint(ev, host) {
+    const w = host.wall, a = deg(w.rot), ux = Math.cos(a), uz = Math.sin(a);
+    const n = new THREE.Vector3(-uz * host.side, 0, ux * host.side);
+    const face = new THREE.Vector3((w.x - uz * host.side * (w.d / 2)) / 100, 0, (w.z + ux * host.side * (w.d / 2)) / 100);
+    const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(n, face);
+    this.raycaster.setFromCamera(this.ndc(ev), this.camera);
+    const p = new THREE.Vector3();
+    if (!this.raycaster.ray.intersectPlane(plane, p)) {
+      // patrzymy równolegle do ściany (np. rzut 2D): bierzemy punkt na podłodze i rzutujemy na ścianę
+      const f = this.floorPoint(ev);
+      if (!f) return null;
+      p.copy(f);
+      p.y = this.levelElev(this.store.item(this.selectedId)?.level ?? this.levelId);
+    }
+    const along = (p.x * 100 - w.x) * ux + (p.z * 100 - w.z) * uz;
+    return { along, y: (p.y - this.levelElev(w.level)) * 100 };
+  }
+
+  /** Ustawia element na ścianie: pozycja wzdłuż ściany i wysokość, ta sama strona ściany. */
+  moveOnWall(item, host, along, elev) {
+    const w = host.wall, a = deg(w.rot), ux = Math.cos(a), uz = Math.sin(a);
+    const s = this.snap || 1;
+    const half = Math.max(0, w.w / 2 - w.d / 2 - item.w / 2);
+    along = Math.max(-half, Math.min(half, Math.round(along / s) * s));
+    // w rzucie 2D wysokości nie zmieniamy (nie widać jej z góry)
+    if (this.mode === '3d') item.elev = Math.max(0, Math.min(Math.round(elev / s) * s, Math.max(0, w.h - item.h)));
+    const off = w.d / 2 + item.d / 2;
+    item.x = round1(w.x + along * ux - host.side * uz * off);
+    item.z = round1(w.z + along * uz + host.side * ux * off);
+    item.rot = host.side > 0 ? w.rot : (w.rot + 180) % 360;
   }
 
   /** Przyciąganie do siatki i ścian, ograniczenie do podłogi. Zwraca {x, z, rot}. */
