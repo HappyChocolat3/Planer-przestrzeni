@@ -46,6 +46,10 @@ workflow `.github/workflows/pages.yml` zbuduje i opublikuje aplikację po każdy
   chowają się automatycznie, żeby było widać wnętrze.
 - **Porządny interfejs** – pasek z trzema menu (Projekt, Plan i ściany, Dodaj), katalog pogrupowany według rodzaju mebla
   z miniaturkami rysowanymi z prawdziwych modeli, zwijane sekcje w panelu (stan zapamiętywany).
+- **Zamiana mebla** – przy zaznaczonym meblu kliknięcie innej miniaturki z tej samej grupy zmienia jego model w tym samym
+  miejscu (tył zostaje przy ścianie, kolory zostają); „+” na miniaturce dodaje nowy mebel.
+- **Prosty panel** z przełącznikiem „Więcej opcji” oraz **wysoka jakość obrazu** (miękkie cienie otoczenia GTAO,
+  wygładzanie krawędzi, ostrzejsze cienie) – do wyłączenia w sekcji Widok.
 - **Otwierane fronty** – dwuklik na meblu otwiera drzwi (obrót na zawiasach), klapy i szuflady (wysuwają się ze skrzynką).
 - **Lustra z prawdziwym odbiciem** (okrągłe i prostokątne z LED, łukowe, z półką) oraz **elementy przyklejane do ściany**.
 - **Półki ścienne** (5 stylów: wisząca, wsporniki metalowe/drewniane, rurki, liny; kostki, heksagony, narożna, drabinkowa, na zdjęcia).

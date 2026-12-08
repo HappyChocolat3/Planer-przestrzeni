@@ -4,6 +4,10 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { boxGeo } from './geometry.js';
 import { getMaterial } from './materials.js';
 import { buildItem, pointInPolygon, CATALOG } from './furniture.js';
@@ -440,6 +444,7 @@ export class Viewer {
     if (!width || !height) return;
     this.renderer.setSize(width, height);
     this.labels.setSize(width, height);
+    this.composer = null;
     this.persp.aspect = width / height;
     this.persp.updateProjectionMatrix();
     this.fitOrtho();
@@ -532,11 +537,41 @@ export class Viewer {
     }
   }
 
+  /** Jakość obrazu: 'high' = miękkie cienie otoczenia (GTAO), wygładzanie krawędzi, ostrzejsze cienie. */
+  setQuality(q) {
+    this.quality = q;
+    const high = q === 'high';
+    this.sun.shadow.mapSize.set(high ? 4096 : 2048, high ? 4096 : 2048);
+    this.sun.shadow.map?.dispose();
+    this.sun.shadow.map = null;
+    this.composer = null; // utworzy się przy najbliższym rysowaniu
+  }
+
+  buildComposer() {
+    const size = this.renderer.getDrawingBufferSize(new THREE.Vector2());
+    const target = new THREE.WebGLRenderTarget(size.x, size.y, { type: THREE.HalfFloatType, samples: 4 });
+    const c = new EffectComposer(this.renderer, target);
+    c.addPass(new RenderPass(this.scene, this.camera));
+    const ao = new GTAOPass(this.scene, this.camera, size.x, size.y);
+    ao.updateGtaoMaterial({ radius: 0.35, distanceExponent: 1, thickness: 1, scale: 1.2, samples: 12 });
+    ao.blendIntensity = 0.85;
+    c.addPass(ao);
+    c.addPass(new OutputPass());
+    c.camera = this.camera;
+    return c;
+  }
+
   render() {
     (this.mode === '2d' ? this.orthoControls : this.controls).update();
     this.animateFronts();
     this.updateVisibility();
-    this.renderer.render(this.scene, this.camera);
+    if (this.quality === 'high') {
+      // przy zmianie kamery (3D ↔ 2D) lub rozmiaru – nowy zestaw efektów
+      if (!this.composer || this.composer.camera !== this.camera) { this.composer?.dispose?.(); this.composer = this.buildComposer(); }
+      this.composer.render();
+    } else {
+      this.renderer.render(this.scene, this.camera);
+    }
     this.labels.render(this.scene, this.camera);
   }
 

@@ -28,6 +28,7 @@ const h = (tag, attrs = {}, ...kids) => {
 const store = new Store();
 const viewer = new Viewer($('#view'), store);
 window.planer = { store, viewer, newItem, putAsset }; // do debugowania w konsoli
+viewer.setQuality((() => { try { return localStorage.getItem('planer-quality') || 'high'; } catch { return 'high'; } })());
 
 // Popularne kolory frontów i tapicerek (palety producentów płyt i farb)
 const SWATCHES = [
@@ -89,9 +90,11 @@ function fillThumbs(container) {
   });
 }
 
-function renderCatalog(filter = '') {
+function renderCatalog(filter = $('#catSearch')?.value ?? '') {
   const root = $('#catalog');
+  const scroll = root.parentElement.scrollTop;
   root.innerHTML = '';
+  queueMicrotask(() => { root.parentElement.scrollTop = scroll; });
   root.append(h('button', { class: 'lib-open', onclick: () => openLibrary() }, '📦 Więcej: 200+ darmowych modeli 3D'));
   const f = filter.trim().toLowerCase();
   const used = new Set();
@@ -106,14 +109,22 @@ function renderCatalog(filter = '') {
     const list = types.filter((t) => !f || CATALOG[t].label.toLowerCase().includes(f) || name.toLowerCase().includes(f));
     if (!list.length) return;
     shown += list.length;
-    const tiles = h('div', { class: 'cat-grid' }, list.map((type) => {
+    // zaznaczony mebel z tej grupy → kliknięcie miniaturki ZAMIENIA go, „+” dodaje nowy
+    const sel = store.item(viewer.selectedId);
+    const swapping = sel && types.includes(sel.type) ? sel : null;
+    const tiles = h('div', { class: 'cat-grid' + (swapping ? ' swapping' : '') }, list.map((type) => {
       const d = CATALOG[type];
-      return h('button', {
-        class: 'cat-tile', draggable: 'true', title: `${d.label}\n${d.dims.w}×${d.dims.d}×${d.dims.h} cm – kliknij, aby dodać, lub przeciągnij na plan`,
-        onclick: () => addItem(type),
-        ondragstart: (e) => e.dataTransfer.setData('text/plain', type),
-      }, thumbImg(type, d.icon), h('span', { class: 'lb' }, d.label));
+      const current = swapping?.type === type;
+      return h('div', { class: 'cat-tile-wrap' },
+        h('button', {
+          class: 'cat-tile' + (current ? ' current' : ''), draggable: 'true',
+          title: swapping ? `${d.label} – kliknij, aby zamienić zaznaczony mebel („${swapping.name}”) na ten` : `${d.label}\n${d.dims.w}×${d.dims.d}×${d.dims.h} cm – kliknij, aby dodać, lub przeciągnij na plan`,
+          onclick: () => (swapping ? (current ? toast('Ten model jest już wybrany. „+” doda kolejny.') : swapType(swapping, type)) : addItem(type)),
+          ondragstart: (e) => e.dataTransfer.setData('text/plain', type),
+        }, thumbImg(type, d.icon), h('span', { class: 'lb' }, d.label)),
+        h('button', { class: 'tile-add', title: `Dodaj nowy: ${d.label}`, onclick: (e) => { e.stopPropagation(); addItem(type); } }, '+'));
     }));
+    if (swapping) tiles.prepend(h('div', { class: 'swap-hint' }, `Zaznaczony: „${swapping.name}”. Kliknij miniaturkę, aby zmienić jego wygląd. „+” dodaje nowy mebel.`));
     const head = h('summary', {},
       thumbImg(list[0], CATALOG[list[0]].icon),
       h('span', { class: 'cat-name' }, name.replace(' 🐈', ''), h('small', {}, `${list.length} ${list.length === 1 ? 'model' : list.length < 5 ? 'modele' : 'modeli'}`)));
@@ -222,6 +233,36 @@ function colorRow(value, onChange) {
   const sw = h('div', { class: 'swatches' },
     SWATCHES.map(([c, n]) => h('button', { class: 'sw' + (c === value ? ' on' : ''), style: `background:${c}`, title: n, onclick: () => onChange(c, true) })));
   return h('div', { class: 'color-row' }, input, sw);
+}
+
+// ---------- prosty panel / więcej opcji ----------
+let advanced = (() => { try { return localStorage.getItem('planer-advanced') === '1'; } catch { return false; } })();
+function advToggle() {
+  return h('label', { class: 'adv-toggle', title: 'Pokaż wszystkie ustawienia (położenie w cm, kody kolorów, wzory, plan, poziomy…)' },
+    h('input', { type: 'checkbox', checked: advanced, onchange: (e) => { advanced = e.target.checked; try { localStorage.setItem('planer-advanced', advanced ? '1' : '0'); } catch {} renderProps(); } }),
+    h('span', {}, 'Więcej opcji'));
+}
+
+/** Zwarty edytor części: nazwa, materiał i szybki wybór koloru. */
+function partCompact(label, part, apply) {
+  const set = (o) => { Object.assign(part, o); apply(true); renderProps(); };
+  const quick = SWATCHES.slice(0, 16);
+  const picker = h('input', { type: 'color', value: part.color, title: 'Dowolny kolor' });
+  picker.addEventListener('input', () => { part.color = picker.value; apply(false); });
+  picker.addEventListener('change', () => set({ color: picker.value }));
+  const presets = allPresets();
+  return h('div', { class: 'part-c' },
+    h('div', { class: 'part-c-head' },
+      h('img', { class: 'part-swatch', src: patternPreview(part.color, part.pattern), alt: '' }),
+      h('b', {}, label),
+      materialSelect(part.mat, (mat) => set({ mat, color: mat.startsWith(PH_PREFIX) ? '#ffffff' : defaultColorFor(mat), pattern: undefined }))),
+    h('div', { class: 'part-c-colors' },
+      ...quick.map(([c, n]) => h('button', { class: 'sw' + (c === part.color ? ' on' : ''), style: `background:${c}`, title: n, onclick: () => set({ color: c }) })),
+      picker),
+    presets.length ? h('div', { class: 'chips' }, presets.map((p) => h('button', {
+      class: 'chip', title: `${p.name}\n${finishLabel(p)}`, onclick: () => set({ mat: p.mat, color: p.color, pattern: p.pattern ? { ...p.pattern } : undefined }),
+    }, h('img', { src: patternPreview(p.color, p.pattern), alt: '' }), h('span', {}, p.name)))) : null,
+  );
 }
 
 // ---------- moje wykończenia (zapisane kolory + materiał + wzór) ----------
@@ -343,7 +384,7 @@ function renderProps() {
         hasFronts(item.id) ? h('button', { class: 'wide' + (viewer.openSet.has(item.id) ? ' on' : ''), title: 'Otwórz / zamknij drzwi i szuflady (albo kliknij mebel dwukrotnie)', onclick: () => { viewer.toggleOpen(item.id); renderProps(); } }, viewer.openSet.has(item.id) ? '🚪 Zamknij' : '🚪 Otwórz') : null,
         h('button', { class: 'danger', title: 'Usuń (Del)', onclick: removeSelected }, '🗑'),
       ),
-      h('div', { class: 'note' }, `${def?.label ?? 'Model 3D'} • ${item.w}×${item.d}×${item.h} cm`)),
+      h('div', { class: 'props-meta' }, h('span', { class: 'note' }, `${def?.label ?? 'Model 3D'} • ${item.w}×${item.d}×${item.h} cm`), advToggle())),
   );
 
   const sec = (title, ...kids) => root.append(fold('item:' + title, title, title !== 'Położenie', kids));
@@ -357,7 +398,7 @@ function renderProps() {
     ),
     presetButtons(item, rebuild),
   );
-  sec('Położenie',
+  if (advanced) sec('Położenie',
     h('div', { class: 'grid2' },
       numField('X', item.x, (v) => { item.x = v; rebuild(); }, { unit: 'cm' }),
       numField('Z', item.z, (v) => { item.z = v; rebuild(); }, { unit: 'cm' }),
@@ -386,9 +427,9 @@ function renderProps() {
     sec('Kolory i materiały',
       Object.entries(def.slots).map(([k, s], i) => {
         item.parts[k] ??= { mat: s.mat, color: s.color };
-        return partEditor(s.label, item.parts[k], rebuild, k, i === 0);
+        return advanced ? partEditor(s.label, item.parts[k], rebuild, k, i === 0) : partCompact(s.label, item.parts[k], rebuild);
       }),
-      h('button', { class: 'small', title: 'Kolory, materiały i uchwyty tego mebla trafią do wszystkich takich samych mebli', onclick: () => applyToSameType(item) }, (isWall ? '⇉ Tak samo wszystkie ściany' : `⇉ Tak samo wszystkie: ${def.label}`)),
+      advanced ? h('button', { class: 'small', title: 'Kolory, materiały i uchwyty tego mebla trafią do wszystkich takich samych mebli', onclick: () => applyToSameType(item) }, (isWall ? '⇉ Tak samo wszystkie ściany' : `⇉ Tak samo wszystkie: ${def.label}`)) : null,
     );
   }
 
@@ -396,12 +437,12 @@ function renderProps() {
     const types = def.handleTypes ?? HANDLE_TYPES;
     const hType = h('select', { onchange: (e) => { item.handle.type = e.target.value; rebuild(); } },
       Object.entries(types).map(([k, l]) => h('option', { value: k, selected: k === item.handle.type }, l)));
-    const finishes = h('div', { class: 'finishes' },
+    const finishes = h('div', { class: advanced ? 'finishes' : 'finishes dots' },
       Object.entries(HANDLE_FINISHES).map(([k, f]) =>
         h('button', {
           class: 'fin' + (k === item.handle.finish ? ' on' : ''), title: f.label,
           onclick: () => { item.handle.finish = k; rebuild(); renderProps(); },
-        }, h('i', { style: `background:${f.color}`, class: 'm-' + f.mat }), f.label)));
+        }, h('i', { style: `background:${f.color}`, class: 'm-' + f.mat }), advanced ? f.label : null)));
     const extra = [];
     if (['kBase', 'kTall', 'kWall', 'fridge'].includes(item.type)) {
       extra.push(h('label', { class: 'field' }, h('span', {}, 'Zawiasy (1 drzwi)'),
@@ -467,6 +508,7 @@ function applyFrontsToAll(src) {
 }
 
 function renderRoomProps(root) {
+  if (!advanced) return renderRoomSimple(root);
   const room = store.project.room;
   const lvl = viewer.level();
   const rebuild = (done = true) => {
@@ -475,7 +517,7 @@ function renderRoomProps(root) {
   };
   const ROOM_OPEN = { 'Pomieszczenia': true, 'Elementy': true };
   const sec = (title, ...kids) => { const key = title.split(' – ')[0]; root.append(fold('room:' + key, title, ROOM_OPEN[key] ?? false, kids)); };
-  root.append(h('div', { class: 'props-head' }, h('input', { class: 'name', value: store.project.name, onchange: (e) => { store.project.name = e.target.value; store.commit(); } })));
+  root.append(h('div', { class: 'props-head' }, h('input', { class: 'name', value: store.project.name, onchange: (e) => { store.project.name = e.target.value; store.commit(); } }), h('div', { class: 'props-meta' }, h('span'), advToggle())));
 
   // --- plan mieszkania ---
   const plan = lvl.plan;
@@ -549,11 +591,33 @@ function renderRoomProps(root) {
     partEditor('Ściany', room.walls, (done) => { forWalls((w) => (w.parts.body = { ...room.walls }), true, done); }));
 
   sec('Widok',
+    h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: viewer.quality === 'high', onchange: (e) => { const q = e.target.checked ? 'high' : 'standard'; viewer.setQuality(q); try { localStorage.setItem('planer-quality', q); } catch {} } }), ' Wysoka jakość obrazu (miękkie cienie, wygładzone krawędzie)'),
     h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: MIRRORS.realistic, onchange: (e) => { MIRRORS.realistic = e.target.checked; try { localStorage.setItem('planer-mirrors', e.target.checked ? '1' : '0'); } catch {} viewer.rebuildAll(); } }), ' Prawdziwe odbicia w lustrach (wolniej na słabszych komputerach)'),
     h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: !!viewer.showGrid, onchange: (e) => { viewer.showGrid = e.target.checked; viewer.grid.visible = viewer.mode === '2d' || viewer.showGrid; } }), ' Siatka 50 cm w widoku 3D'),
     h('p', { class: 'note' }, 'Dwukrotne kliknięcie mebla otwiera i zamyka jego drzwi i szuflady.'));
   sec(`Elementy – ${lvl.name}`, h('div', { id: 'itemList', class: 'item-list' }));
   renderList();
+}
+
+/** Prosty panel projektu: krótka instrukcja, pomieszczenia, podłoga i ściany. */
+function renderRoomSimple(root) {
+  const room = store.project.room;
+  const lvl = viewer.level();
+  root.append(h('div', { class: 'props-head' },
+    h('input', { class: 'name', value: store.project.name, onchange: (e) => { store.project.name = e.target.value; store.commit(); } }),
+    h('div', { class: 'props-meta' }, h('span', { class: 'note' }, `${store.project.items.filter((i) => i.type !== 'wall' && i.type !== 'room').length} mebli • ${lvl.name}`), advToggle())));
+  root.append(h('div', { class: 'welcome' },
+    h('div', { class: 'step' }, h('b', {}, '1'), h('span', {}, 'Wybierz mebel z katalogu po lewej – kliknij albo przeciągnij na widok.')),
+    h('div', { class: 'step' }, h('b', {}, '2'), h('span', {}, 'Kliknij mebel, żeby zmienić jego wymiary, kolor i uchwyty. Przeciągnij, żeby przesunąć.')),
+    h('div', { class: 'step' }, h('b', {}, '3'), h('span', {}, 'Dwuklik otwiera szuflady i drzwi. Plan mieszkania wczytasz w menu „Plan i ściany”.'))));
+  const rooms = store.project.items.filter((it) => it.type === 'room' && it.level === lvl.id);
+  if (rooms.length) root.append(h('section', { class: 'sec flat' }, h('h4', {}, 'Pomieszczenia'),
+    h('div', { class: 'room-chips' }, rooms.map((r) => h('button', { class: 'room-chip', onclick: () => pickRoom(r.id) }, r.name, h('small', {}, fmtArea(roomArea(r))))))));
+  if (store.project.levels.length > 1) root.append(h('section', { class: 'sec flat' }, h('h4', {}, 'Poziomy'),
+    h('div', { class: 'room-chips' }, store.project.levels.map((l) => h('button', { class: 'room-chip' + (l.id === lvl.id ? ' on' : ''), onclick: () => switchLevel(l.id) }, l.name, h('small', {}, `ściany ${levelWallH(l)} cm`))))));
+  root.append(h('section', { class: 'sec flat' }, h('h4', {}, 'Podłoga i ściany'),
+    partCompact('Podłoga', room.floor, (done) => { viewer.rebuildRoom(); if (done) store.commit(); }),
+    partCompact('Ściany', room.walls, (done) => { forWalls((w) => (w.parts.body = { ...room.walls }), true, done); })));
 }
 
 /** Zmienia wszystkie ściany (bieżącego poziomu lub wszystkich). */
@@ -1064,7 +1128,32 @@ function nudge(dx, dz) {
   renderProps();
 }
 
-viewer.onSelect = () => renderProps();
+viewer.onSelect = () => { renderProps(); renderCatalog(); };
+
+/** Zamienia model zaznaczonego mebla (np. inna kanapa) w tym samym miejscu, z zachowaniem kolorów. */
+function swapType(item, type) {
+  const oldDef = CATALOG[item.type], fresh = newItem(type, { level: item.level });
+  const keep = { id: item.id, x: item.x, z: item.z, rot: item.rot, level: item.level, locked: item.locked };
+  // wysokość montażu: zostaje, jeśli była zmieniona ręcznie
+  keep.elev = (item.elev ?? 0) !== (oldDef?.elev ?? 0) ? item.elev : fresh.elev;
+  // nazwa: zostaje własna, domyślna zmienia się na nową
+  keep.name = item.name !== oldDef?.label ? item.name : fresh.name;
+  for (const k of Object.keys(fresh.parts)) if (item.parts?.[k]) fresh.parts[k] = { ...item.parts[k] };
+  if (fresh.handle && item.handle) fresh.handle = { ...item.handle };
+  // tył mebla zostaje w tym samym miejscu (np. przy ścianie), niezależnie od głębokości nowego modelu
+  const a = (item.rot * Math.PI) / 180, nx = -Math.sin(a), nz = Math.cos(a);
+  const backX = item.x - nx * item.d / 2, backZ = item.z - nz * item.d / 2;
+  keep.x = backX + nx * fresh.d / 2;
+  keep.z = backZ + nz * fresh.d / 2;
+  for (const k of Object.keys(item)) delete item[k];
+  Object.assign(item, fresh, keep);
+  Object.assign(item, viewer.constrain(item, item.x, item.z));
+  viewer.openSet.delete(item.id);
+  viewer.rebuildItem(item.id);
+  store.commit();
+  renderProps();
+  renderCatalog();
+}
 viewer.onItemMoved = (item, done) => {
   if (done) {
     store.commit();
