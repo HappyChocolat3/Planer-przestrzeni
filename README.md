@@ -44,7 +44,14 @@ workflow `.github/workflows/pages.yml` zbuduje i opublikuje aplikację po każdy
 
 - **Pomieszczenie** – szerokość, długość, wysokość; materiał i kolor podłogi oraz ścian; ściany od strony kamery
   chowają się automatycznie, żeby było widać wnętrze.
-- **Katalog ~75 mebli** o typowych wymiarach (kuchnia, salon, sypialnia, jadalnia/biuro, łazienka, przedpokój, architektura –
+- **Porządny interfejs** – pasek z trzema menu (Projekt, Plan i ściany, Dodaj), katalog pogrupowany według rodzaju mebla
+  z miniaturkami rysowanymi z prawdziwych modeli, zwijane sekcje w panelu (stan zapamiętywany).
+- **Otwierane fronty** – dwuklik na meblu otwiera drzwi (obrót na zawiasach), klapy i szuflady (wysuwają się ze skrzynką).
+- **Lustra z prawdziwym odbiciem** (okrągłe i prostokątne z LED, łukowe, z półką) oraz **elementy przyklejane do ściany**.
+- **Półki ścienne** (5 stylów: wisząca, wsporniki metalowe/drewniane, rurki, liny; kostki, heksagony, narożna, drabinkowa, na zdjęcia).
+- **Dla kota** – drapaki (słupek, drzewko z budką i hamakiem), drzewko ścienne, schodki, hamak, mostek i budka na ścianę,
+  legowisko, kuweta, miski, drapak kartonowy; materiały sizal i plusz.
+- **Katalog ~105 mebli** o typowych wymiarach (kuchnia, salon, sypialnia, jadalnia/biuro, łazienka, przedpokój, architektura –
   drzwi, okna, ścianki działowe). Każdy mebel jest parametryczny: zmieniasz szerokość/głębokość/wysokość,
   liczbę drzwi, szuflad, półek, siedzisk; są też szybkie przyciski z typowymi wymiarami (np. łóżko 90–200 cm,
   szafki kuchenne 30–100 cm).
@@ -90,6 +97,8 @@ workflow `.github/workflows/pages.yml` zbuduje i opublikuje aplikację po każdy
 
 ```
 src/
+  catalog4.js   – lustra, półki ścienne, akcesoria dla kota (elementy wiszące: wallMount)
+  thumbs.js     – miniaturki mebli do katalogu (rysowane w tle, zapamiętywane w przeglądarce)
   catalog3.js   – kanapa rozkładana i biurko narożne (wybór stylu, mechanizmu, stanu złożona/rozłożona)
   catalog2.js   – rozszerzony katalog (kanapy, narożniki, zlewy, słupki, wyspa, szafy przesuwne, łazienka, przedpokój)
   main.js       – interfejs (katalog, panel właściwości, pasek narzędzi, Poly Haven)

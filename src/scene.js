@@ -6,7 +6,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { boxGeo } from './geometry.js';
 import { getMaterial } from './materials.js';
-import { buildItem, pointInPolygon } from './furniture.js';
+import { buildItem, pointInPolygon, CATALOG } from './furniture.js';
 import { resolveAsset } from './assets.js';
 
 const IN_WALL = new Set(['door', 'window']);
@@ -33,6 +33,7 @@ export class Viewer {
     this.onWallDrawn = () => {};
     this.onCalibrate = () => {};
     this.onRoomDrawn = () => {};
+    this.openSet = new Set(); // meble z otwartymi frontami (podgląd)
     this.isolateId = null;
 
     const r = (this.renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }));
@@ -256,6 +257,7 @@ export class Viewer {
     if (item.type === 'wall') obj.add(this.wallCap(item, holes));
     obj.position.y += this.levelElev(item.level);
     obj.userData.levelId = this.level(item.level).id;
+    obj.userData.openDirty = this.openSet.has(id);
     this.itemsGroup.add(obj);
     this.objects.set(id, obj);
     if (walls && (item.type === 'wall' || IN_WALL.has(item.type))) this.rebuildWalls(item.level);
@@ -493,8 +495,46 @@ export class Viewer {
     }
   }
 
+  /** Otwiera / zamyka drzwi i szuflady mebla (tylko podgląd, nie zmienia projektu). */
+  toggleOpen(id) {
+    const o = this.objects.get(id);
+    let any = false;
+    o?.traverse((c) => { if (c.userData.openable) any = true; });
+    if (!any) return false;
+    this.openSet.has(id) ? this.openSet.delete(id) : this.openSet.add(id);
+    return true;
+  }
+
+  animateFronts() {
+    for (const [id, o] of this.objects) {
+      const target = this.openSet.has(id) ? 1 : 0;
+      const t0 = o.userData.openT ?? 0;
+      if (Math.abs(target - t0) < 0.001 && !o.userData.openDirty) continue;
+      const t = Math.abs(target - t0) < 0.002 ? target : t0 + (target - t0) * 0.14;
+      o.userData.openT = t;
+      o.userData.openDirty = t !== target;
+      // łagodny start i koniec ruchu; kolejne szuflady wysuwają się nieco później
+      let k = 0;
+      o.traverse((c) => {
+        const op = c.userData.openable;
+        if (!op) return;
+        c.userData.base ??= { x: c.position.x, y: c.position.y, z: c.position.z, rx: c.rotation.x, ry: c.rotation.y };
+        const b = c.userData.base;
+        const tt = Math.min(1, Math.max(0, t * 1.25 - (k++ % 4) * 0.06));
+        const e = tt * tt * (3 - 2 * tt);
+        if (op.type === 'door') c.rotation.y = b.ry + op.angle * e;
+        else if (op.type === 'flap') c.rotation.x = b.rx + op.angle * e;
+        else {
+          c.position.z = b.z + op.dist * e;
+          for (const ch of c.children) if (ch.userData.drawerBox) ch.visible = e > 0.01;
+        }
+      });
+    }
+  }
+
   render() {
     (this.mode === '2d' ? this.orthoControls : this.controls).update();
+    this.animateFronts();
     this.updateVisibility();
     this.renderer.render(this.scene, this.camera);
     this.labels.render(this.scene, this.camera);
@@ -611,9 +651,13 @@ export class Viewer {
     let drag = null;
     let down = null;
 
-    el.addEventListener('dblclick', () => {
-      if (this.tool === 'wall') this.setTool('wall');
-      if (this.tool === 'room') this.finishRoom();
+    el.addEventListener('dblclick', (ev) => {
+      if (this.tool === 'wall') return this.setTool('wall');
+      if (this.tool === 'room') return this.finishRoom();
+      if (!this.tool) {
+        const id = this.pickItem(ev);
+        if (id && this.toggleOpen(id)) this.onToggleOpen?.(id);
+      }
     });
     el.addEventListener('contextmenu', (e) => {
       if (this.tool === 'wall' && this.drawStart) {
@@ -773,6 +817,26 @@ export class Viewer {
       if (best) return { x: round1(best.x), z: round1(best.z), rot: round1(best.rot) };
       return { x, z, rot };
     }
+    if (CATALOG[item.type]?.wallMount) {
+      // element wiszący (półka, lustro, szafka górna…): tyłem do najbliższej ściany, przodem do pokoju
+      let best = null, bd = 70;
+      for (const w of this.store.project.items) {
+        if (w.type !== 'wall' || this.level(w.level).id !== this.level(item.level).id) continue;
+        const a = deg(w.rot), ux = Math.cos(a), uz = Math.sin(a);
+        const vx = x - w.x, vz = z - w.z;
+        const half = Math.max(0, w.w / 2 - w.d / 2 - item.w / 2);
+        const along = Math.max(-half, Math.min(half, vx * ux + vz * uz));
+        const perp = -vx * uz + vz * ux;
+        const dist = Math.abs(perp);
+        if (dist < bd && Math.abs(vx * ux + vz * uz) <= w.w / 2 + 20) {
+          const side = perp >= 0 ? 1 : -1, off = w.d / 2 + item.d / 2;
+          bd = dist;
+          best = { x: w.x + along * ux - side * uz * off, z: w.z + along * uz + side * ux * off, rot: side > 0 ? w.rot : (w.rot + 180) % 360 };
+        }
+      }
+      if (best) return { x: round1(best.x), z: round1(best.z), rot: round1(best.rot) };
+      return { x: round1(x), z: round1(z), rot };
+    }
     if (FREE.has(item.type)) return { x: round1(x), z: round1(z), rot };
     const a = deg(rot);
     const hx = (Math.abs(Math.cos(a)) * item.w + Math.abs(Math.sin(a)) * item.d) / 2;
@@ -792,7 +856,10 @@ const clamp = (v, a, b) => Math.min(Math.max(v, a), b);
 const round1 = (v) => Math.round(v * 10) / 10;
 
 function disposeLabels(obj) {
-  obj.traverse((o) => { if (o.isCSS2DObject) o.element.remove(); });
+  obj.traverse((o) => {
+    if (o.isCSS2DObject) o.element.remove();
+    if (o.userData.mirror) o.dispose?.(); // lustra: zwolnij bufor odbicia
+  });
 }
 
 /** Wielokąt pomieszczenia w cm, w układzie świata. */

@@ -123,6 +123,44 @@ function fabricCanvas(base, seed) {
   return c;
 }
 
+function sisalCanvas(base, seed) {
+  // sznur sizalowy nawinięty poziomo: pasy z ukośnymi skrętami włókien
+  const size = 256;
+  const c = canvas(size);
+  const g = c.getContext('2d');
+  const rgb = hexToRgb(base);
+  const r = rng(seed);
+  const rows = 16, rh = size / rows;
+  for (let i = 0; i < rows; i++) {
+    g.fillStyle = shade(rgb, 0.92 + r() * 0.12);
+    g.fillRect(0, i * rh, size, rh);
+    g.fillStyle = shade(rgb, 0.62);
+    g.fillRect(0, i * rh, size, 1.5);
+    for (let x = -rh; x < size; x += 5) {
+      g.strokeStyle = shade(rgb, 0.75 + r() * 0.3);
+      g.lineWidth = 1 + r();
+      g.beginPath(); g.moveTo(x, i * rh + rh); g.lineTo(x + rh * 0.8, i * rh + 1); g.stroke();
+    }
+  }
+  return c;
+}
+
+function plushCanvas(base, seed) {
+  // plusz / sztuczne futerko: gęsty, miękki szum z drobnymi włoskami
+  const c = noiseCanvas(base, 0.18, seed);
+  const g = c.getContext('2d');
+  const rgb = hexToRgb(base);
+  const r = rng(seed + 1);
+  for (let i = 0; i < 900; i++) {
+    const x = r() * 256, y = r() * 256, a = r() * Math.PI;
+    g.strokeStyle = shade(rgb, 0.8 + r() * 0.4);
+    g.globalAlpha = 0.35;
+    g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * 4, y + Math.sin(a) * 4); g.stroke();
+  }
+  g.globalAlpha = 1;
+  return c;
+}
+
 function marbleCanvas(base, vein, seed) {
   const size = 512;
   const c = canvas(size);
@@ -186,6 +224,8 @@ export const MATERIALS = {
   wenge:       { label: 'Wenge', group: 'Drewno', tex: () => woodCanvas('#3d2b22', 16), size: 0.8, roughness: 0.55, tint: true },
   fabric:      { label: 'Tkanina', group: 'Tapicerka', tex: (c) => fabricCanvas(c, 21), size: 0.15, roughness: 0.95, defaultColor: '#8a9199', bake: true },
   velvet:      { label: 'Welur', group: 'Tapicerka', tex: (c) => noiseCanvas(c, 0.18, 22), size: 0.3, roughness: 0.85, sheen: 1, defaultColor: '#2f5d50', bake: true },
+  plush:       { label: 'Plusz (futerko)', group: 'Tapicerka', tex: (c) => plushCanvas(c, 24), size: 0.25, roughness: 1, defaultColor: '#d9d2c5', bake: true },
+  sisal:       { label: 'Sizal (sznur na drapaki)', group: 'Tapicerka', tex: (c) => sisalCanvas(c, 25), size: 0.08, roughness: 0.95, defaultColor: '#c9a97a', bake: true },
   leather:     { label: 'Skóra', group: 'Tapicerka', tex: (c) => noiseCanvas(c, 0.1, 23, 0.02), size: 0.2, roughness: 0.45, defaultColor: '#7a4a2a', bake: true },
   steel:       { label: 'Stal szczotkowana', group: 'Metal', roughness: 0.35, metalness: 1, defaultColor: '#c8cacc' },
   chrome:      { label: 'Chrom', group: 'Metal', roughness: 0.05, metalness: 1, defaultColor: '#ffffff' },

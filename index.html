@@ -23,61 +23,80 @@
 <body>
   <header class="toolbar">
     <div class="brand">🏠 Planer przestrzeni</div>
-    <div class="group">
-      <button data-act="new" title="Nowy, pusty projekt">Nowy</button>
-      <select id="templates" title="Gotowe projekty">
-        <option value="">Szablony…</option>
-        <option value="b2m2">Mieszkanie B2.M2 (z antresolą)</option>
-        <option value="sample">Przykład: salon z kuchnią</option>
-      </select>
-      <button data-act="open" title="Otwórz projekt z pliku .json">Otwórz</button>
-      <button data-act="save" title="Zapisz projekt do pliku .json">Zapisz</button>
-      <button data-act="png" title="Zapisz obraz wizualizacji">PNG</button>
-      <button data-act="csv" title="Lista elementów (CSV) – np. do wyceny">CSV</button>
-    </div>
-    <div class="group">
-      <button data-act="plan" title="Wczytaj rzut mieszkania z JPG/PNG/PDF jako podkład">🗺 Plan</button>
-      <button data-act="ai" class="accent" title="Odczytaj plan i zbuduj model mieszkania automatycznie">🤖 Rozpoznaj plan</button>
-      <button data-act="drawWalls" title="Rysuj ściany (W)">✏ Ściany</button>
-    </div>
-    <label class="lvl">Poziom
-      <select id="level"></select>
-    </label>
-    <label class="lvl">Pokój
-      <select id="roomPick" title="Wybierz pomieszczenie – widok pokaże tylko je"></select>
-    </label>
-    <label class="lvl">Pokaż
-      <select id="levelView">
-        <option value="below" selected>bieżący + niższe</option>
-        <option value="current">tylko bieżący</option>
-        <option value="all">wszystkie</option>
-      </select>
-    </label>
+    <nav class="menus">
+      <div class="menu">
+        <button class="menu-btn">📁 Projekt <span class="caret">▾</span></button>
+        <div class="menu-pop">
+          <button data-act="new">🆕 Nowy, pusty projekt</button>
+          <button data-act="open">📂 Otwórz projekt z pliku…</button>
+          <button data-act="save">💾 Zapisz projekt do pliku</button>
+          <hr />
+          <div class="menu-label">Gotowe projekty</div>
+          <button data-act="tplSample">🛋 Przykład: salon z kuchnią</button>
+          <button data-act="tplB2m2">🏠 Mieszkanie B2.M2 (z antresolą)</button>
+          <hr />
+          <button data-act="png">🖼 Zapisz obraz (PNG)</button>
+          <button data-act="csv">📋 Lista elementów (CSV)</button>
+        </div>
+      </div>
+      <div class="menu">
+        <button class="menu-btn">🗺 Plan i ściany <span class="caret">▾</span></button>
+        <div class="menu-pop">
+          <button data-act="plan">🗺 Wczytaj plan (JPG / PNG / PDF)…</button>
+          <button data-act="ai">🤖 Rozpoznaj plan i zbuduj model (AI)…</button>
+          <hr />
+          <button data-act="calib">📏 Ustaw skalę planu</button>
+          <button data-act="movePlan">✋ Przesuń plan</button>
+          <hr />
+          <button data-act="drawWalls">✏ Rysuj ściany <kbd>W</kbd></button>
+          <button data-act="drawRoom">⬚ Narysuj pomieszczenie</button>
+        </div>
+      </div>
+      <div class="menu">
+        <button class="menu-btn accent">➕ Dodaj <span class="caret">▾</span></button>
+        <div class="menu-pop">
+          <button data-act="library">📦 Meble 3D – darmowa biblioteka (200+)</button>
+          <button data-act="polyhaven">🌐 Poly Haven – tekstury i modele</button>
+          <button data-act="import">📂 Własny model 3D (.glb)…</button>
+          <hr />
+          <div class="menu-note">Meble z katalogu po lewej dodajesz kliknięciem albo przeciągnięciem na widok.</div>
+        </div>
+      </div>
+    </nav>
     <div class="group seg" id="viewMode">
       <button data-mode="3d" class="on">3D</button>
       <button data-mode="2d">Rzut 2D</button>
     </div>
+    <label class="lvl" title="Poziom (parter, antresola…)">
+      <select id="level"></select>
+    </label>
+    <label class="lvl" title="Wybierz pomieszczenie – widok pokaże tylko je">
+      <select id="roomPick"></select>
+    </label>
+    <label class="lvl" title="Które poziomy widać">
+      <select id="levelView">
+        <option value="below" selected>Widać: bieżący + niższe</option>
+        <option value="current">Widać: tylko bieżący</option>
+        <option value="all">Widać: wszystkie poziomy</option>
+      </select>
+    </label>
+    <div class="spacer"></div>
     <div class="group">
-      <button data-act="undo" title="Cofnij (Ctrl+Z)">↶</button>
-      <button data-act="redo" title="Ponów (Ctrl+Y)">↷</button>
-      <button data-act="camera" title="Wyśrodkuj widok">⌖</button>
+      <button data-act="undo" class="icon" title="Cofnij (Ctrl+Z)">↶</button>
+      <button data-act="redo" class="icon" title="Ponów (Ctrl+Y)">↷</button>
+      <button data-act="camera" class="icon" title="Wyśrodkuj widok">⌖</button>
     </div>
-    <div class="group">
-      <button data-act="library" class="accent" title="Ponad 200 darmowych modeli mebli 3D (licencja CC0)">📦 Meble 3D</button>
-      <button data-act="polyhaven" title="Darmowe tekstury i modele 3D (CC0)">Baza Poly Haven</button>
-      <button data-act="import" title="Importuj własny model .glb/.gltf">Importuj model</button>
-    </div>
-    <label class="snap">Siatka
+    <label class="snap" title="Przyciąganie do siatki">▦
       <select id="snap">
-        <option value="0">wył.</option>
+        <option value="0">bez siatki</option>
         <option value="1">1 cm</option>
         <option value="5" selected>5 cm</option>
         <option value="10">10 cm</option>
         <option value="25">25 cm</option>
       </select>
     </label>
-    <button data-act="theme" class="ghost theme-btn" id="themeBtn" title="Motyw: automatyczny / jasny / ciemny">🌓</button>
-    <button data-act="help" class="ghost" title="Pomoc">?</button>
+    <button data-act="theme" class="ghost icon theme-btn" id="themeBtn" title="Motyw: automatyczny / jasny / ciemny">🌓</button>
+    <button data-act="help" class="ghost icon" title="Pomoc">?</button>
   </header>
 
   <main class="layout">
@@ -87,7 +106,7 @@
     </aside>
     <section id="view" class="view">
       <div class="tool-hint" id="toolHint" hidden></div>
-      <div class="hint" id="hint">Kliknij mebel z katalogu (lub przeciągnij go na plan) • przeciągaj meble myszą • R – obrót • Del – usuń</div>
+      <div class="hint" id="hint">Kliknij mebel z katalogu (lub przeciągnij go na plan) • przeciągaj meble myszą • dwuklik – otwórz szuflady i drzwi • R – obrót • Del – usuń</div>
     </section>
     <aside class="panel right" id="props"></aside>
   </main>
@@ -156,7 +175,11 @@
     <form method="dialog">
       <h2>Jak korzystać</h2>
       <ul>
-        <li><b>Dodawanie</b> – kliknij element w katalogu po lewej albo przeciągnij go na widok.</li>
+        <li><b>Menu u góry</b> – „Projekt” (nowy, otwórz, zapisz, gotowe projekty, obraz, lista), „Plan i ściany” (wczytanie i rozpoznanie planu, skala, rysowanie ścian i pomieszczeń) oraz „Dodaj” (darmowa biblioteka mebli 3D, Poly Haven, własny model).</li>
+        <li><b>Dodawanie</b> – katalog po lewej jest podzielony na grupy (kanapy, szafy, zlewy, lustra, dla kota…). Rozwiń grupę, kliknij miniaturkę mebla albo przeciągnij ją na widok.</li>
+        <li><b>Otwieranie szuflad i drzwi</b> – kliknij mebel dwukrotnie (albo przycisk 🚪 w panelu): drzwi się otwierają, szuflady wysuwają. Ponowny dwuklik zamyka.</li>
+        <li><b>Przy ścianie</b> – półki, lustra, szafki wiszące i akcesoria ścienne dla kota same „przyklejają się” tyłem do najbliższej ściany; wysokość ustawiasz polem „Od podłogi”.</li>
+        <li><b>Lustra</b> odbijają pokój. Na słabszym komputerze wyłączysz to w panelu projektu: Widok → „Prawdziwe odbicia w lustrach”.</li>
         <li><b>Przesuwanie</b> – złap mebel lewym przyciskiem myszy. Meble przyciągają się do siatki i ścian, drzwi i okna – do najbliższej ściany.</li>
         <li><b>Kamera 3D</b> – lewy przycisk na pustym miejscu: obrót, prawy: przesuwanie, kółko: przybliżenie. W rzucie 2D: prawy – przesuwanie, kółko – zoom.</li>
         <li><b>Plan mieszkania</b> – „🗺 Plan” wczytuje rzut z JPG, PNG lub PDF (z PDF wybierasz stronę) – możesz też po prostu przeciągnąć plik na okno albo wkleić zrzut ekranu (Ctrl+V). Potem kliknij dwa końce odcinka o znanej długości i wpisz ją w cm – plan dostanie prawdziwą skalę. „Przesuń plan” pozwala go dopasować.</li>

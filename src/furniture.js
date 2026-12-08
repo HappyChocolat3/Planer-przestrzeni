@@ -4,6 +4,19 @@ import * as THREE from 'three';
 import { addBox, addCyl, addRounded, boxGeo } from './geometry.js';
 import { getMaterial, HANDLE_FINISHES } from './materials.js';
 import { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
+import { Reflector } from 'three/addons/objects/Reflector.js';
+
+/** Ustawienia luster: realistic = prawdziwe odbicie sceny (wolniejsze), inaczej połysk. */
+export const MIRRORS = { realistic: true };
+
+/** Powierzchnia lustra skierowana w +Z (geometria płaska, np. PlaneGeometry/CircleGeometry). */
+export function mirrorMesh(geo, w = 0.6, h = 0.8) {
+  if (!MIRRORS.realistic) return new THREE.Mesh(geo, getMaterial('chrome', '#e6ecef'));
+  const k = 512 / Math.max(w, h);
+  const r = new Reflector(geo, { textureWidth: Math.max(64, Math.round(w * k)), textureHeight: Math.max(64, Math.round(h * k)), clipBias: 0.003, color: 0xc9ced3 });
+  r.userData.mirror = true;
+  return r;
+}
 
 const T = 0.018;   // grubość płyty
 const GAP = 0.003; // szczelina między frontami
@@ -103,7 +116,7 @@ function handleMesh(type, finishKey, len) {
  * rect: {x, y, w, h} – x = środek, y = dół; z = płaszczyzna, na której leży tył frontu.
  * opt: { kind:'door'|'drawer', hinge:'left'|'right', place:'top'|'bottom'|'middle'|'center' }
  */
-function addFront(g, item, m, rect, z, opt = {}) {
+function addFrontRaw(g, item, m, rect, z, opt = {}) {
   const { x, y, w, h } = rect;
   const fw = w - GAP, fh = h - GAP;
   if (opt.glass) {
@@ -163,6 +176,43 @@ function addFront(g, item, m, rect, z, opt = {}) {
   hm.position.set(hx, hy, zf);
   if (type === 'gola') hm.position.z = zf - T;
   g.add(hm);
+}
+
+/**
+ * Front jako osobna, ruchoma część (otwieranie drzwi i szuflad w podglądzie).
+ * Drzwi obracają się wokół krawędzi z zawiasami, klapy do góry, szuflady wysuwają się razem ze skrzynką.
+ */
+function addFront(g, item, m, rect, z, opt = {}) {
+  const fg = new THREE.Group();
+  addFrontRaw(fg, item, m, rect, z, opt);
+  const { x, y, w, h } = rect;
+  const kind = opt.kind ?? 'door';
+  let px = x, py = 0, pz = z, open;
+  if (kind === 'drawer') {
+    // skrzynka szuflady za frontem (widoczna po wysunięciu)
+    const depth = Math.max(0.15, Math.min(opt.depth ?? 0.45, 0.55));
+    const bh = Math.max(0.04, h * 0.65), bw = Math.max(0.05, w - 0.06), t = 0.012;
+    const box = m('body');
+    addBox(fg, box, bw, t, depth, x, y + 0.02, z - depth / 2);
+    addBox(fg, box, t, bh, depth, x - bw / 2 + t / 2, y + 0.02, z - depth / 2);
+    addBox(fg, box, t, bh, depth, x + bw / 2 - t / 2, y + 0.02, z - depth / 2);
+    addBox(fg, box, bw, bh, t, x, y + 0.02, z - depth + t / 2);
+    // skrzynka widoczna tylko po wysunięciu (w płytkich szafkach wystawałaby z tyłu)
+    fg.children.slice(-4).forEach((c) => { c.userData.drawerBox = true; c.visible = false; });
+    open = { type: 'slide', dist: depth * 0.8 };
+  } else if (kind === 'flap') {
+    py = y + h;
+    open = { type: 'flap', angle: -1.35 };
+  } else {
+    const right = opt.hinge === 'right';
+    px = right ? x + w / 2 : x - w / 2;
+    open = { type: 'door', angle: right ? 1.75 : -1.75 };
+  }
+  for (const c of fg.children) c.position.set(c.position.x - px, c.position.y - py, c.position.z - pz);
+  fg.position.set(px, py, pz);
+  fg.userData.openable = open;
+  g.add(fg);
+  return fg;
 }
 
 function doorsRow(g, item, m, x0, y, w, h, z, count, place) {

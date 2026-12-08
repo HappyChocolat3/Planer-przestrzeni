@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { addBox, addCyl, addRounded } from './geometry.js';
 import { getMaterial } from './materials.js';
 import {
-  CATALOG, T, GAP, handleMesh, addFront, doorsRow, drawersCol, carcass, legs4, S, kitchenBase,
+  CATALOG, T, GAP, handleMesh, addFront, doorsRow, drawersCol, carcass, legs4, S, kitchenBase, mirrorMesh,
 } from './furniture.js';
 
 const chrome = () => getMaterial('chrome', '#ffffff');
@@ -443,7 +443,12 @@ export const EXTRA = {
       for (let i = 0; i < n; i++) {
         const x = -w / 2 + (w / n) * (i + 0.5), z = d / 2 - (i % 2 ? 0.02 : 0.055);
         const mirror = (item.p?.mirror ?? 1) && (n === 2 ? i === 1 : i === Math.floor(n / 2));
-        addBox(g, mirror ? getMaterial('chrome', '#e6ecef') : m('front'), dw - 0.03, h - 0.08, 0.015, x, 0.035, z);
+        addBox(g, m('front'), dw - 0.03, h - 0.08, 0.015, x, 0.035, z);
+        if (mirror) {
+          const mir = mirrorMesh(new THREE.PlaneGeometry(dw - 0.05, h - 0.1), dw, h);
+          mir.position.set(x, 0.035 + (h - 0.08) / 2, z + 0.0085);
+          g.add(mir);
+        }
         for (const s of [-1, 1]) addBox(g, m('frame'), 0.02, h - 0.08, 0.025, x + s * (dw / 2 - 0.015), 0.035, z);
       }
       return g;
@@ -515,7 +520,8 @@ export const EXTRA = {
       addBox(g, m('top'), w, 0.15, d - 0.04, 0, h - 0.18, 0);
       addFront(g, item, m, { x: 0, y: h - 0.17, w: w * 0.6, h: 0.13 }, d / 2 - 0.02, { kind: 'drawer', place: 'center' });
       addBox(g, m('top'), w, 0.03, d, 0, h - 0.03, 0);
-      const mir = new THREE.Mesh(new THREE.CircleGeometry(Math.min(w * 0.32, 0.38), 48), getMaterial('chrome', '#e6ecef'));
+      const mr = Math.min(w * 0.32, 0.38);
+      const mir = mirrorMesh(new THREE.CircleGeometry(mr, 48), mr * 2, mr * 2);
       mir.position.set(0, h + 0.5, -d / 2 + 0.02);
       g.add(mir);
       const frame = new THREE.Mesh(new THREE.TorusGeometry(Math.min(w * 0.32, 0.38), 0.012, 10, 64), getMaterial('brass', '#c9a447'));
@@ -535,7 +541,10 @@ export const EXTRA = {
       addBox(g, m('frame'), w, f, d, 0, h - f, 0);
       addBox(g, m('frame'), f, h, d, -w / 2 + f / 2, 0, 0);
       addBox(g, m('frame'), f, h, d, w / 2 - f / 2, 0, 0);
-      addBox(g, getMaterial('chrome', '#e6ecef'), w - 2 * f, h - 2 * f, 0.006, 0, f, 0);
+      addBox(g, getMaterial('matt', '#3a3d40'), w - 2 * f, h - 2 * f, 0.004, 0, f, -0.002);
+      const mir = mirrorMesh(new THREE.PlaneGeometry(w - 2 * f, h - 2 * f), w, h);
+      mir.position.set(0, h / 2, 0.002);
+      g.add(mir);
       return g;
     },
   },
@@ -608,6 +617,14 @@ export const EXTRA = {
       carcass(g, m('body'), w, h, cd, 0, 1);
       g.children.forEach((c) => (c.position.z -= T / 2));
       doorsRow(g, item, m, 0, 0, w, h, cd / 2 - T / 2, w > 0.6 ? 2 : 1, 'bottom');
+      for (const fg of g.children.filter((c) => c.userData.openable)) {
+        const front = fg.children.find((c) => c.geometry?.parameters?.depth === T);
+        if (!front) continue;
+        const p = front.geometry.parameters;
+        const mir = mirrorMesh(new THREE.PlaneGeometry(p.width - 0.02, p.height - 0.02), p.width, p.height);
+        mir.position.set(front.position.x, front.position.y, front.position.z + T / 2 + 0.001);
+        fg.add(mir);
+      }
       addBox(g, new THREE.MeshBasicMaterial({ color: '#fff7e6' }), w - 0.1, 0.01, 0.02, 0, -0.012, 0.02);
       return g;
     },
@@ -661,7 +678,10 @@ export const EXTRA = {
       const z = cd / 2 - T / 2, dw = w / 2;
       addFront(g, item, m, { x: -w / 4, y: plinth, w: dw, h: h - plinth }, z, { kind: 'door', hinge: 'left', place: 'middle' });
       // drzwi z lustrem
-      addBox(g, getMaterial('chrome', '#e6ecef'), dw - GAP, h - plinth - GAP, T, w / 4, plinth + GAP / 2, z + T / 2);
+      addBox(g, m('front'), dw - GAP, h - plinth - GAP, T, w / 4, plinth + GAP / 2, z + T / 2);
+      const hm = mirrorMesh(new THREE.PlaneGeometry(dw - 0.06, h - plinth - 0.06), dw, h);
+      hm.position.set(w / 4, plinth + (h - plinth) / 2, z + T + 0.001);
+      g.add(hm);
       return g;
     },
   },

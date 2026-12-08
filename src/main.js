@@ -2,9 +2,12 @@ import { Store, emptyProject, sampleProject, migrate, perimeterWalls } from './s
 import { putAsset, resolveAsset, collectAssets, importAssets } from './assets.js';
 import { openPdf, imageToPlan, isPdf, isPlanFile } from './planimport.js';
 import { Viewer } from './scene.js';
-import { CATALOG, newItem, catalogByCategory } from './furniture.js';
+import { CATALOG, newItem, catalogByCategory, MIRRORS } from './furniture.js';
+try { if (localStorage.getItem('planer-mirrors') === '0') MIRRORS.realistic = false; } catch {}
 import './catalog2.js'; // dodatkowe meble (kanapy, szafki, szafy, zlewy, łazienka, przedpokój)
 import './catalog3.js'; // kanapa rozkładana i biurko narożne w wielu stylach
+import './catalog4.js'; // lustra łazienkowe, półki ścienne, akcesoria dla kota
+import { cachedThumb, requestThumb } from './thumbs.js';
 import { MATERIALS, HANDLE_TYPES, HANDLE_FINISHES, PATTERNS, patternPreview, materialOptions, materialLabel, defaultColorFor, PH_PREFIX } from './materials.js';
 import * as PH from './polyhaven.js';
 import { Box3, Vector3 } from 'three';
@@ -35,27 +38,93 @@ const SWATCHES = [
 ];
 
 // ---------- katalog ----------
+// ---------- stan zwinięcia sekcji (katalog i panel) – zapamiętywany w przeglądarce ----------
+const FOLD_KEY = 'planer-folds';
+const folds = (() => { try { return JSON.parse(localStorage.getItem(FOLD_KEY) || '{}'); } catch { return {}; } })();
+function foldState(key, def) { return folds[key] ?? def; }
+function setFold(key, open) { folds[key] = open; try { localStorage.setItem(FOLD_KEY, JSON.stringify(folds)); } catch {} }
+/** Zwijana sekcja: <details> z zapamiętanym stanem. */
+function fold(key, title, defOpen, kids, cls = 'sec') {
+  const d = h('details', { class: cls, open: foldState(key, defOpen) }, h('summary', {}, title), ...kids.flat().filter(Boolean));
+  d.addEventListener('toggle', () => setFold(key, d.open));
+  return d;
+}
+
+// katalog pogrupowany według rodzaju mebla (pierwsza pozycja grupy = jej miniaturka w nagłówku)
+const CAT_GROUPS = [
+  ['Kanapy i fotele', ['sofa', 'sofa2', 'sofa4', 'cornerSofa', 'sofaBed', 'armchair', 'pouf']],
+  ['Stoły i krzesła', ['table', 'roundTable', 'chair', 'barStool', 'coffeeTable', 'roundCoffeeTable']],
+  ['Łóżka', ['bed', 'bedUpholstered', 'bedSingle', 'nightstand']],
+  ['Szafy', ['wardrobeSliding', 'wardrobe', 'wardrobeOpen', 'hallWardrobe']],
+  ['Komody i szafki', ['dresser', 'dresserWide', 'sideboard', 'vitrine', 'tvStand', 'tvWall', 'shoeCabinet', 'dressingTable']],
+  ['Regały i półki', ['bookcase', 'wallShelf', 'shelfCube', 'shelfHex', 'shelfCorner', 'shelfLadder', 'pictureLedge']],
+  ['Szafki kuchenne', ['kBase', 'kDrawers', 'kCorner', 'kWall', 'kWallGlass', 'kWallFlap', 'kTall', 'kIsland']],
+  ['Zlewy i AGD', ['kSink', 'kSinkDouble', 'kSinkDrainer', 'kSinkGranite', 'kOven', 'kTallOven', 'kTallFridge', 'kDishwasher', 'fridge', 'kHood', 'washer']],
+  ['Łazienka', ['vanity', 'vanityDouble', 'vanityCountertop', 'bathtub', 'bathtubFree', 'shower', 'showerWalkIn', 'toilet', 'bathTall', 'towelRadiator']],
+  ['Lustra', ['mirrorRoundLed', 'mirrorRectLed', 'mirrorArch', 'mirrorShelf', 'mirror', 'mirrorCabinet']],
+  ['Biuro', ['cornerDesk', 'desk', 'officeChair']],
+  ['Dla kota 🐈', ['catTree', 'catPost', 'catWallTree', 'catWallSteps', 'catWallHammock', 'catWallBridge', 'catWallHouse', 'catBed', 'catLitter', 'catBowls', 'catScratcherWave']],
+  ['Oświetlenie i dodatki', ['floorLamp', 'pendantLamp', 'plant', 'rug', 'tv', 'coatRack', 'bench', 'radiator']],
+  ['Antresola i schody', ['stairsU', 'stairs', 'stairsOpen', 'slab', 'floorVoid', 'roofSlope', 'railing', 'railingGlass']],
+  ['Ściany, drzwi i okna', ['wall', 'door', 'window']],
+];
+
+/** Obrazek miniaturki: od razu z pamięci albo dorysowany w tle. */
+function thumbImg(type, icon) {
+  const img = h('img', { class: 'thumb', alt: '', loading: 'lazy' });
+  const c = cachedThumb(type);
+  if (c) img.src = c;
+  else {
+    img.dataset.type = type;
+    img.classList.add('pending');
+    img.alt = icon;
+  }
+  return img;
+}
+/** Dorysowuje brakujące miniaturki w rozwiniętej grupie. */
+function fillThumbs(container) {
+  container.querySelectorAll('img.thumb.pending').forEach((img) => {
+    img.classList.remove('pending');
+    requestThumb(img.dataset.type, (url) => { img.src = url; });
+  });
+}
+
 function renderCatalog(filter = '') {
   const root = $('#catalog');
   root.innerHTML = '';
-  root.append(h('button', { class: 'lib-open', onclick: () => openLibrary() }, '📦 Więcej mebli 3D – 200 darmowych modeli'));
+  root.append(h('button', { class: 'lib-open', onclick: () => openLibrary() }, '📦 Więcej: 200+ darmowych modeli 3D'));
   const f = filter.trim().toLowerCase();
-  for (const [cat, entries] of Object.entries(catalogByCategory())) {
-    const list = entries.filter(([, d]) => !f || d.label.toLowerCase().includes(f) || cat.toLowerCase().includes(f));
-    if (!list.length) continue;
-    root.append(h('h3', {}, cat));
-    for (const [type, d] of list) {
-      root.append(
-        h('button', {
-          class: 'cat-item', draggable: 'true', title: 'Kliknij, aby dodać, lub przeciągnij na plan',
-          onclick: () => addItem(type),
-          ondragstart: (e) => e.dataTransfer.setData('text/plain', type),
-        },
-        h('span', { class: 'ic' }, d.icon),
-        h('span', { class: 'lb' }, d.label, h('small', {}, `${d.dims.w}×${d.dims.d}×${d.dims.h} cm`))),
-      );
-    }
-  }
+  const used = new Set();
+  const groups = CAT_GROUPS.map(([name, types]) => [name, types.filter((t) => CATALOG[t] && !CATALOG[t].hidden)]);
+  // meble spoza listy (np. dodane później) – według ich kategorii
+  const rest = {};
+  for (const [, types] of groups) types.forEach((t) => used.add(t));
+  for (const [k, d] of Object.entries(CATALOG)) if (!d.hidden && !used.has(k)) (rest[d.cat] ??= []).push(k);
+  for (const [cat, types] of Object.entries(rest)) groups.push([cat, types]);
+  let shown = 0;
+  groups.forEach(([name, types], gi) => {
+    const list = types.filter((t) => !f || CATALOG[t].label.toLowerCase().includes(f) || name.toLowerCase().includes(f));
+    if (!list.length) return;
+    shown += list.length;
+    const tiles = h('div', { class: 'cat-grid' }, list.map((type) => {
+      const d = CATALOG[type];
+      return h('button', {
+        class: 'cat-tile', draggable: 'true', title: `${d.label}\n${d.dims.w}×${d.dims.d}×${d.dims.h} cm – kliknij, aby dodać, lub przeciągnij na plan`,
+        onclick: () => addItem(type),
+        ondragstart: (e) => e.dataTransfer.setData('text/plain', type),
+      }, thumbImg(type, d.icon), h('span', { class: 'lb' }, d.label));
+    }));
+    const head = h('summary', {},
+      thumbImg(list[0], CATALOG[list[0]].icon),
+      h('span', { class: 'cat-name' }, name.replace(' 🐈', ''), h('small', {}, `${list.length} ${list.length === 1 ? 'model' : list.length < 5 ? 'modele' : 'modeli'}`)));
+    const open = f ? true : foldState('grp:' + name, gi === 0);
+    const det = h('details', { class: 'cat-sec', open }, head, tiles);
+    det.addEventListener('toggle', () => { if (!f) setFold('grp:' + name, det.open); if (det.open) fillThumbs(tiles); });
+    root.append(det);
+    fillThumbs(head);
+    if (open) fillThumbs(tiles);
+  });
+  if (!shown) root.append(h('p', { class: 'note' }, 'Nic nie znaleziono. Zajrzyj też do „Więcej: 200+ darmowych modeli 3D”.'));
 }
 $('#catSearch').addEventListener('input', (e) => renderCatalog(e.target.value));
 
@@ -188,11 +257,15 @@ function deletePreset(id) {
 const finishLabel = (p) => `${materialLabel(p.mat)}, ${p.color}${p.pattern?.type && p.pattern.type !== 'none' ? `, wzór: ${PATTERNS[p.pattern.type]?.toLowerCase()}` : ''}`;
 
 /** Edytor jednej "części" (materiał + kolor + wzór). slot – nazwa części (np. 'front'), żeby móc ustawić ją wszędzie. */
-function partEditor(label, part, apply, slot) {
-  const box = h('div', { class: 'part' });
+function partEditor(label, part, apply, slot, openDef = false) {
+  const key = 'part:' + label;
+  const box = h('details', { class: 'part', open: foldState(key, openDef) });
+  box.addEventListener('toggle', () => setFold(key, box.open));
   const set = (o) => { Object.assign(part, o); if (!part.pattern || part.pattern.type === 'none') delete part.pattern; apply(true); renderProps(); };
-  const head = h('div', { class: 'part-head' }, h('b', {}, label),
-    h('button', { class: 'tiny', title: 'Zapisz ten kolor/materiał/wzór do „Moje wykończenia”', onclick: () => savePreset(part) }, '⭐ Zapisz'));
+  // nagłówek: nazwa części + podgląd koloru/wzoru + materiał (rozwija szczegóły)
+  const head = h('summary', { class: 'part-head' },
+    h('img', { class: 'part-swatch', src: patternPreview(part.color, part.pattern), alt: '' }),
+    h('b', {}, label), h('span', { class: 'part-mat' }, materialLabel(part.mat)));
   const presets = allPresets();
   const presetRow = presets.length ? h('div', { class: 'presets-row' }, h('span', { class: 'sub' }, 'Moje wykończenia:'),
     h('div', { class: 'chips' }, presets.map((p) => h('span', { class: 'chip-wrap' },
@@ -216,17 +289,21 @@ function partEditor(label, part, apply, slot) {
     h('label', { class: 'field' }, h('span', {}, 'Kolor wzoru'),
       h('input', { type: 'color', value: pat.color2 ?? '#222222', onchange: (e) => set({ pattern: { ...pat, color2: e.target.value } }) })),
     numField('Wielkość wzoru', pat.size ?? 10, (v) => set({ pattern: { ...pat, size: v } }), { min: 1, max: 200, unit: 'cm' })) : null;
-  box.append(head, presetRow, sel,
-    h('div', { class: 'sub' }, tinted ? 'Odcień (biały = naturalny kolor materiału) – lub wpisz kod koloru' : 'Kolor – wybierz z palety, z próbnika albo wpisz kod'),
+  box.append(...[head, presetRow, sel,
+    h('div', { class: 'sub' }, tinted ? 'Odcień (biały = naturalny kolor materiału)' : 'Kolor'),
     colorRow(part.color, (c, done) => {
       part.color = c;
       apply(done);
       if (done) renderProps();
     }),
-    h('div', { class: 'hex-row' }, h('span', { class: 'sub' }, 'Kod:'), hex),
-    h('div', { class: 'sub' }, 'Wzór'), patSel, patExtra,
-    slot ? h('button', { class: 'tiny wide', title: 'Ustaw to samo wykończenie tej części we wszystkich meblach projektu', onclick: () => applyPartEverywhere(slot, part, label) }, `⇉ Tak samo we wszystkich meblach (${label.toLowerCase()})`) : null,
-  );
+    h('div', { class: 'hex-row' },
+      h('label', { class: 'field' }, h('span', {}, 'Kod koloru'), hex),
+      h('label', { class: 'field' }, h('span', {}, 'Wzór'), patSel)),
+    patExtra,
+    h('div', { class: 'part-actions' },
+      h('button', { class: 'tiny', title: 'Zapisz ten kolor/materiał/wzór do „Moje wykończenia”', onclick: () => savePreset(part) }, '⭐ Zapisz wykończenie'),
+      slot ? h('button', { class: 'tiny', title: 'Ustaw to samo wykończenie tej części we wszystkich meblach projektu', onclick: () => applyPartEverywhere(slot, part, label) }, '⇉ W całym projekcie') : null),
+  ].filter(Boolean));
   return box;
 }
 
@@ -259,15 +336,17 @@ function renderProps() {
   root.append(
     h('div', { class: 'props-head' },
       h('input', { class: 'name', value: item.name, onchange: (e) => { item.name = e.target.value; store.commit(); renderList(); } }),
-      h('div', { class: 'row-btns' },
-        h('button', { title: 'Obróć -90°', onclick: () => rotate(-90) }, '⟲ 90°'),
-        h('button', { title: 'Obróć +90°', onclick: () => rotate(90) }, '⟳ 90°'),
-        h('button', { title: 'Duplikuj (Ctrl+D)', onclick: duplicate }, '⧉ Duplikuj'),
-        h('button', { class: 'danger', title: 'Usuń (Del)', onclick: removeSelected }, '🗑 Usuń'),
-      )),
+      h('div', { class: 'tool-row' },
+        h('button', { title: 'Obróć o -90° (Shift+R)', onclick: () => rotate(-90) }, '⟲'),
+        h('button', { title: 'Obróć o +90° (R)', onclick: () => rotate(90) }, '⟳'),
+        h('button', { title: 'Duplikuj (Ctrl+D)', onclick: duplicate }, '⧉'),
+        hasFronts(item.id) ? h('button', { class: 'wide' + (viewer.openSet.has(item.id) ? ' on' : ''), title: 'Otwórz / zamknij drzwi i szuflady (albo kliknij mebel dwukrotnie)', onclick: () => { viewer.toggleOpen(item.id); renderProps(); } }, viewer.openSet.has(item.id) ? '🚪 Zamknij' : '🚪 Otwórz') : null,
+        h('button', { class: 'danger', title: 'Usuń (Del)', onclick: removeSelected }, '🗑'),
+      ),
+      h('div', { class: 'note' }, `${def?.label ?? 'Model 3D'} • ${item.w}×${item.d}×${item.h} cm`)),
   );
 
-  const sec = (title, ...kids) => root.append(h('section', { class: 'sec' }, h('h4', {}, title), ...kids));
+  const sec = (title, ...kids) => root.append(fold('item:' + title, title, title !== 'Położenie', kids));
 
   const isWall = item.type === 'wall';
   sec('Wymiary',
@@ -305,12 +384,11 @@ function renderProps() {
 
   if (def?.slots) {
     sec('Kolory i materiały',
-      Object.entries(def.slots).map(([k, s]) => {
+      Object.entries(def.slots).map(([k, s], i) => {
         item.parts[k] ??= { mat: s.mat, color: s.color };
-        return partEditor(s.label, item.parts[k], rebuild, k);
+        return partEditor(s.label, item.parts[k], rebuild, k, i === 0);
       }),
-      h('button', { class: 'small', onclick: () => applyToSameType(item) }, (isWall ? 'Zastosuj do wszystkich ścian' : 'Zastosuj kolory/uchwyty do wszystkich: ' + def.label)),
-      def.handles ? h('button', { class: 'small', onclick: () => applyFrontsToAll(item) }, 'Zastosuj fronty i uchwyty do wszystkich szafek') : null,
+      h('button', { class: 'small', title: 'Kolory, materiały i uchwyty tego mebla trafią do wszystkich takich samych mebli', onclick: () => applyToSameType(item) }, (isWall ? '⇉ Tak samo wszystkie ściany' : `⇉ Tak samo wszystkie: ${def.label}`)),
     );
   }
 
@@ -395,7 +473,8 @@ function renderRoomProps(root) {
     viewer.rebuildRoom();
     if (done) store.commit();
   };
-  const sec = (title, ...kids) => root.append(h('section', { class: 'sec' }, h('h4', {}, title), ...kids));
+  const ROOM_OPEN = { 'Pomieszczenia': true, 'Elementy': true };
+  const sec = (title, ...kids) => { const key = title.split(' – ')[0]; root.append(fold('room:' + key, title, ROOM_OPEN[key] ?? false, kids)); };
   root.append(h('div', { class: 'props-head' }, h('input', { class: 'name', value: store.project.name, onchange: (e) => { store.project.name = e.target.value; store.commit(); } })));
 
   // --- plan mieszkania ---
@@ -465,12 +544,15 @@ function renderRoomProps(root) {
     h('div', { class: 'grid2' },
       numField('Szer.', room.w, (v) => { room.w = v; rebuild(); viewer.resetCamera(); renderProps(); }, { min: 100, max: 5000, unit: 'cm' }),
       numField('Dł.', room.d, (v) => { room.d = v; rebuild(); viewer.resetCamera(); renderProps(); }, { min: 100, max: 5000, unit: 'cm' })),
-    partEditor('Podłoga', room.floor, rebuild),
-    h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: viewer.showGrid, onchange: (e) => { viewer.showGrid = e.target.checked; viewer.grid.visible = viewer.mode === '2d' || viewer.showGrid; } }), ' Siatka 50 cm w widoku 3D'));
+    partEditor('Podłoga', room.floor, rebuild, null, true));
   sec('Kolor ścian (wszystkie)',
     partEditor('Ściany', room.walls, (done) => { forWalls((w) => (w.parts.body = { ...room.walls }), true, done); }));
 
-  root.append(h('section', { class: 'sec' }, h('h4', {}, `Elementy – ${lvl.name}`), h('div', { id: 'itemList', class: 'item-list' })));
+  sec('Widok',
+    h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: MIRRORS.realistic, onchange: (e) => { MIRRORS.realistic = e.target.checked; try { localStorage.setItem('planer-mirrors', e.target.checked ? '1' : '0'); } catch {} viewer.rebuildAll(); } }), ' Prawdziwe odbicia w lustrach (wolniej na słabszych komputerach)'),
+    h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: !!viewer.showGrid, onchange: (e) => { viewer.showGrid = e.target.checked; viewer.grid.visible = viewer.mode === '2d' || viewer.showGrid; } }), ' Siatka 50 cm w widoku 3D'),
+    h('p', { class: 'note' }, 'Dwukrotne kliknięcie mebla otwiera i zamyka jego drzwi i szuflady.'));
+  sec(`Elementy – ${lvl.name}`, h('div', { id: 'itemList', class: 'item-list' }));
   renderList();
 }
 
@@ -602,10 +684,10 @@ function renderRoomItemProps(root, item) {
         h('button', { class: 'danger', onclick: removeSelected }, '🗑 Usuń')),
     ),
   );
-  root.append(h('section', { class: 'sec' }, h('h4', {}, 'Podłoga'),
-    partEditor('Podłoga pomieszczenia', (item.parts.floor ??= { mat: 'floorOak', color: '#ffffff' }), rebuild)));
+  root.append(h('section', { class: 'sec flat' }, h('h4', {}, 'Podłoga'),
+    partEditor('Podłoga pomieszczenia', (item.parts.floor ??= { mat: 'floorOak', color: '#ffffff' }), rebuild, null, true)));
   const inside = store.project.items.filter((it) => it.level === item.level && !['room', 'wall'].includes(it.type) && insideRoom(item, it));
-  root.append(h('section', { class: 'sec' }, h('h4', {}, `W tym pomieszczeniu (${inside.length})`),
+  root.append(h('section', { class: 'sec flat' }, h('h4', {}, `W tym pomieszczeniu (${inside.length})`),
     h('div', { class: 'item-list' }, inside.map((it) => h('div', { class: 'li' },
       h('button', { class: 'li-name', onclick: () => viewer.select(it.id) }, it.name, h('small', {}, ` ${it.w}×${it.d}×${it.h}`)),
       h('button', { class: 'li-del', title: 'Usuń', onclick: () => removeItem(it.id) }, '✕'))))));
@@ -924,6 +1006,13 @@ function pickPdfPage(pdf) {
   });
 }
 
+function hasFronts(id) {
+  let any = false;
+  viewer.objects.get(id)?.traverse((c) => { if (c.userData.openable) any = true; });
+  return any;
+}
+viewer.onToggleOpen = (id) => { if (viewer.selectedId === id) renderProps(); };
+
 // ---------- akcje ----------
 function rotate(deg) {
   const it = store.item(viewer.selectedId);
@@ -1065,6 +1154,11 @@ const actions = {
   import: () => $('#fileModel').click(),
   help: () => $('#helpDialog').showModal(),
   plan: () => $('#filePlan').click(),
+  tplSample: () => pickTemplate('sample'),
+  tplB2m2: () => pickTemplate('b2m2'),
+  calib: () => (viewer.level().plan ? startTool('calib') : toast('Najpierw wczytaj plan: Plan i ściany → Wczytaj plan', true)),
+  movePlan: () => (viewer.level().plan ? startTool('plan') : toast('Najpierw wczytaj plan: Plan i ściany → Wczytaj plan', true)),
+  drawRoom: () => startTool(viewer.tool === 'room' ? null : 'room'),
   ai: () => { if (!viewer.level().plan) { pendingAI = true; $('#filePlan').click(); } else openAI(); },
   theme: () => {
     const order = ['auto', 'light', 'dark'];
@@ -1072,7 +1166,20 @@ const actions = {
   },
   drawWalls: () => startTool(viewer.tool === 'wall' ? null : 'wall'),
 };
-document.querySelectorAll('[data-act]').forEach((b) => b.addEventListener('click', () => actions[b.dataset.act]()));
+document.querySelectorAll('[data-act]').forEach((b) => b.addEventListener('click', () => { closeMenus(); actions[b.dataset.act]?.(); }));
+
+// menu rozwijane w pasku narzędzi
+function closeMenus(except) {
+  document.querySelectorAll('.menu.open').forEach((m) => m !== except && m.classList.remove('open'));
+}
+document.querySelectorAll('.menu-btn').forEach((btn) => btn.addEventListener('click', (e) => {
+  e.stopPropagation();
+  const menu = btn.parentElement;
+  closeMenus(menu);
+  menu.classList.toggle('open');
+}));
+document.addEventListener('click', (e) => { if (!e.target.closest('.menu')) closeMenus(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMenus(); });
 
 function setViewMode(mode) {
   document.querySelectorAll('#viewMode button').forEach((x) => x.classList.toggle('on', x.dataset.mode === mode));
@@ -1125,17 +1232,15 @@ async function loadTemplate(key) {
   if (!res.ok) throw new Error('HTTP ' + res.status);
   await openProjectData(await res.json());
 }
-$('#templates').addEventListener('change', async (e) => {
-  const key = e.target.value;
-  e.target.value = '';
-  if (!key || !confirm('Wczytać ten projekt? Zastąpi bieżący (możesz go najpierw zapisać przyciskiem „Zapisz”).')) return;
+async function pickTemplate(key) {
+  if (!key || !confirm('Wczytać ten projekt? Zastąpi bieżący (możesz go najpierw zapisać: Projekt → Zapisz).')) return;
   try {
     await loadTemplate(key);
     toast('Wczytano projekt');
   } catch (err) {
     toast('Nie udało się wczytać projektu: ' + err.message, true);
   }
-});
+}
 
 $('#fileModel').addEventListener('change', async (e) => {
   const f = e.target.files[0];
@@ -1437,5 +1542,5 @@ setTimeout(() => $('#hint')?.classList.add('fade'), 8000);
   const want = new URLSearchParams(location.search).get('projekt');
   if (TEMPLATES[want] || store.fresh) loadTemplate(TEMPLATES[want] ? want : 'b2m2').catch((e) => console.warn('Szablon niedostępny', e));
   // ukryj szablon, którego pliku nie ma na serwerze
-  fetch(TEMPLATES.b2m2, { method: 'HEAD' }).then((r) => { if (!r.ok) $('#templates option[value="b2m2"]')?.remove(); }).catch(() => {});
+  fetch(TEMPLATES.b2m2, { method: 'HEAD' }).then((r) => { if (!r.ok) $('[data-act="tplB2m2"]')?.remove(); }).catch(() => {});
 }
