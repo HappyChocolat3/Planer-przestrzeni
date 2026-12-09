@@ -68,7 +68,7 @@ export class Viewer {
     sun.shadow.radius = 2.5; // miękkie brzegi cieni
     sun.shadow.blurSamples = 16;
     // delikatne światło z przeciwnej strony – bez czarnych, płaskich zacienionych boków
-    const fill = new THREE.DirectionalLight('#dfe8ff', 0.35);
+    const fill = (this.fill = new THREE.DirectionalLight('#dfe8ff', 0.35));
     fill.position.set(6, 4, -3);
     scene.add(fill);
     scene.add(sun, sun.target);
@@ -134,7 +134,7 @@ export class Viewer {
   /** Kolory sceny dla trybu jasnego / ciemnego. */
   setTheme(dark) {
     this.dark = dark;
-    this.scene.background = new THREE.Color(dark ? '#161b21' : '#e9edf1');
+    this.scene.background = new THREE.Color(this.timeOfDay === 'night' ? '#0d1220' : this.timeOfDay === 'evening' && !dark ? '#d8cfc8' : dark ? '#161b21' : '#e9edf1');
     this.rebuildRoom();
   }
 
@@ -271,6 +271,7 @@ export class Viewer {
     obj.userData.openDirty = this.openSet.has(id);
     this.itemsGroup.add(obj);
     this.objects.set(id, obj);
+    this.addLampLight(obj, item);
     if (walls && (item.type === 'wall' || IN_WALL.has(item.type))) this.rebuildWalls(item.level);
     if (walls && item.type === 'floorVoid') this.rebuildFloors(item.level);
     if (id === this.selectedId) this.updateSelection();
@@ -542,6 +543,53 @@ export class Viewer {
         }
       });
     }
+  }
+
+  // ---------- pora dnia ----------
+  /** 'day' | 'morning' | 'evening' | 'night' – słońce, niebo i lampy (wieczorem i w nocy świecą). */
+  setTimeOfDay(t) {
+    const P = {
+      day: { sun: [-4, 7.5, 4.5], sc: '#fff1dc', si: 3.0, hs: '#f4f7ff', hg: '#c8b49a', hi: 0.3, env: 0.6, exp: 0.88, fill: 0.35, lamps: 0 },
+      morning: { sun: [-7, 3.2, 3.5], sc: '#ffd2a1', si: 2.6, hs: '#dce8ff', hg: '#c9b08e', hi: 0.28, env: 0.45, exp: 0.95, fill: 0.25, lamps: 0 },
+      evening: { sun: [7, 2.2, -1.5], sc: '#ff8c45', si: 1.6, hs: '#b9a4c9', hg: '#7a5b45', hi: 0.18, env: 0.22, exp: 1.0, fill: 0.08, lamps: 0.7 },
+      night: { sun: [5, 8, -3], sc: '#8fa8ff', si: 0.25, hs: '#6a7cb0', hg: '#2a2622', hi: 0.1, env: 0.08, exp: 1.1, fill: 0, lamps: 1 },
+    }[t] ?? null;
+    if (!P) return this.setTimeOfDay('day');
+    this.timeOfDay = t;
+    this.lightPreset = P;
+    this.sun.position.set(...P.sun);
+    this.sun.color.set(P.sc);
+    this.sun.intensity = P.si;
+    this.hemi.color.set(P.hs);
+    this.hemi.groundColor.set(P.hg);
+    this.hemi.intensity = P.hi;
+    this.fill.intensity = P.fill;
+    this.scene.environmentIntensity = P.env;
+    this.renderer.toneMappingExposure = P.exp;
+    this.setTheme(!!this.dark);
+    for (const [id, o] of this.objects) this.addLampLight(o, this.store.item(id));
+  }
+
+  /** Światło w lampie (wieczorem i w nocy). Bez cieni – lekkie dla karty graficznej. */
+  addLampLight(obj, item) {
+    const old = obj.userData.lamp;
+    if (old) { obj.remove(old); old.traverse((c) => c.geometry?.dispose?.()); obj.userData.lamp = null; }
+    const k = this.lightPreset?.lamps ?? 0;
+    if (!k || !item) return;
+    const h = item.h / 100;
+    const spot = { floorLamp: [h * 0.85, 10], pendantLamp: [0.05, 14], tableLamp: [h * 0.7, 5], mirrorRoundLed: [h / 2, 3], mirrorRectLed: [h / 2, 3] }[item.type];
+    if (!spot) return;
+    const g = new THREE.Group();
+    const light = new THREE.PointLight('#ffc98a', spot[1] * k, 7, 2);
+    light.position.y = spot[0];
+    g.add(light);
+    if (item.type !== 'mirrorRoundLed' && item.type !== 'mirrorRectLed') {
+      const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.035, 12, 8), new THREE.MeshBasicMaterial({ color: '#fff3d6' }));
+      bulb.position.y = spot[0];
+      g.add(bulb);
+    }
+    obj.add(g);
+    obj.userData.lamp = g;
   }
 
   /** Jakość obrazu: 'high' = miękkie cienie otoczenia (GTAO), wygładzanie krawędzi, ostrzejsze cienie. */

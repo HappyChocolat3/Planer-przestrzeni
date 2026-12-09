@@ -28,6 +28,13 @@ const h = (tag, attrs = {}, ...kids) => {
 const store = new Store();
 const viewer = new Viewer($('#view'), store);
 window.planer = { store, viewer, newItem, putAsset }; // do debugowania w konsoli
+{
+  const sel = document.getElementById('timeOfDay');
+  const saved = (() => { try { return localStorage.getItem('planer-time') || 'day'; } catch { return 'day'; } })();
+  sel.value = saved;
+  viewer.setTimeOfDay(saved);
+  sel.onchange = () => { viewer.setTimeOfDay(sel.value); try { localStorage.setItem('planer-time', sel.value); } catch {} };
+}
 viewer.setQuality((() => { try { return localStorage.getItem('planer-quality') || 'high'; } catch { return 'high'; } })());
 
 // Popularne kolory frontów i tapicerek (palety producentów płyt i farb)

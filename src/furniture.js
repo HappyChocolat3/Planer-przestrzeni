@@ -1079,7 +1079,8 @@ export const CATALOG = {
   },
   wall: {
     label: 'Ściana', cat: 'Architektura', icon: '▮', dims: { w: 200, d: 12, h: 260 },
-    slots: { body: { label: 'Ściana', mat: 'paint', color: '#efeae2' } },
+    slots: { body: { label: 'Ściana', mat: 'paint', color: '#efeae2' }, skirt: { label: 'Listwa przypodłogowa', mat: 'matt', color: '#f4f2ee' } },
+    params: { skirt: { label: 'Wysokość listwy [cm] (0 = brak)', min: 0, max: 20, def: 8 } },
     build(item, m) {
       // ściana składana z prostopadłościanów, z otworami na drzwi i okna (item.holes, w metrach)
       const g = new THREE.Group();
@@ -1101,6 +1102,19 @@ export const CATALOG = {
         x = Math.max(x, o.x1);
       }
       if (x < w / 2 - 0.001) addBox(g, mat, w / 2 - x, h, d, (x + w / 2) / 2, 0, 0);
+      // listwy przypodłogowe po obu stronach (przerwa w drzwiach i otworach do podłogi)
+      const sh = (item.p?.skirt ?? 8) / 100, st = 0.014;
+      if (sh > 0.005 && h > sh) {
+        const sm = m('skirt');
+        let sx = -w / 2;
+        const segs = [];
+        for (const o of holes) { if (o.y0 > 0.02) continue; if (o.x0 > sx + 0.01) segs.push([sx, o.x0]); sx = Math.max(sx, o.x1); }
+        if (sx < w / 2 - 0.01) segs.push([sx, w / 2]);
+        for (const [a, b] of segs) for (const side of [-1, 1]) {
+          const sk = addBox(g, sm, b - a, sh, st, (a + b) / 2, 0, side * (d / 2 + st / 2));
+          sk.castShadow = false;
+        }
+      }
       return g;
     },
   },

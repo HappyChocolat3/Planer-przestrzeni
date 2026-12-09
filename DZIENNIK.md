@@ -32,6 +32,7 @@ Stan na: 2026-12-09. Plik dla kolejnych sesji pracy: co jest zrobione, jak dzia�
 - Lustra z odbiciem (Reflector), elementy `wallMount` przyklejane do ściany; przeciąganie po powierzchni ściany
   (bok + wysokość w 3D), nie przechodzą przez ścianę.
 - Biblioteka 201 modeli CC0 (Kenney 140, KayKit 53, Quaternius 8) w `public/models`, okno „📦 Meble 3D”; Poly Haven na żądanie.
+- Grafika: zaokrąglone krawędzie (RoundedBoxGeometry w `boxGeo`), słońce z boku, NeutralToneMapping, listwy przypodłogowe (parametr ściany `skirt`), pora dnia (`viewer.setTimeOfDay`, lampy świecą wieczorem/w nocy, localStorage `planer-time`).
 - Interfejs: menu Projekt / Plan i ściany / Dodaj; prosty panel z przełącznikiem „Więcej opcji”; zwijane sekcje
   (stan w localStorage `planer-folds`); motyw jasny/ciemny; wysoka jakość obrazu (GTAO + MSAA, przełącznik w Widok).
 
