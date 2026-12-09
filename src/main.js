@@ -72,7 +72,7 @@ const CAT_GROUPS = [
   ['Lustra', ['mirrorRoundLed', 'mirrorRectLed', 'mirrorArch', 'mirrorShelf', 'mirror', 'mirrorCabinet']],
   ['Biuro', ['cornerDesk', 'desk', 'officeChair']],
   ['Dla kota 🐈', ['catTree', 'catPost', 'catPostCeiling', 'catPostDouble', 'catPostCactus', 'catHouseCube', 'catHouseRoof', 'catHouseCave', 'catHouseTower', 'catWallTree', 'catWallSteps', 'catWallHammock', 'catWallBridge', 'catWallHouse', 'catBed', 'catLitter', 'catBowls', 'catScratcherWave']],
-  ['Oświetlenie i dodatki', ['floorLamp', 'pendantLamp', 'plant', 'rug', 'tv', 'coatRack', 'bench', 'radiator']],
+  ['Oświetlenie i dodatki', ['floorLamp', 'pendantLamp', 'ledStrip', 'ledStripUnder', 'ledStripV', 'ledStripTv', 'plant', 'rug', 'tv', 'coatRack', 'bench', 'radiator']],
   ['Antresola i schody', ['stairsU', 'stairs', 'stairsOpen', 'slab', 'floorVoid', 'roofSlope', 'railing', 'railingGlass']],
   ['Ściany, drzwi i okna', ['wall', 'door', 'window']],
 ];

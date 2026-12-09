@@ -8,6 +8,8 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUniformsLib.js';
+RectAreaLightUniformsLib.init();
 import { boxGeo } from './geometry.js';
 import { getMaterial } from './materials.js';
 import { buildItem, pointInPolygon, CATALOG } from './furniture.js';
@@ -575,11 +577,26 @@ export class Viewer {
     const old = obj.userData.lamp;
     if (old) { obj.remove(old); old.traverse((c) => c.geometry?.dispose?.()); obj.userData.lamp = null; }
     const k = this.lightPreset?.lamps ?? 0;
-    if (!k || !item) return;
+    // świecące klosze / dyfuzory: jasne wieczorem i w nocy
+    obj.traverse((c) => { if (c.userData.glow && c.material) c.material.emissiveIntensity = Math.max(c.userData.glowMin ?? 0.12, c.userData.glow * k); });
+    if (!item) return;
+    const g = new THREE.Group();
+    if (item.type.startsWith('ledStrip')) {
+      // listwa LED: światło powierzchniowe wzdłuż całej długości
+      const vert = item.h > item.w, len = (vert ? item.h : item.w) / 100, dir = item.p?.dir ?? (vert ? 'front' : 'down');
+      const rect = new THREE.RectAreaLight(item.p?.color ?? '#ffcf8a', 30 * Math.max(k, 0.3), vert ? 0.03 : len, vert ? len : 0.03);
+      const y = vert ? len / 2 : 0.006;
+      rect.position.set(0, dir === 'up' ? y + 0.01 : dir === 'down' ? -0.005 : y, dir === 'front' ? 0.012 : dir === 'back' ? -0.012 : 0.04); // lekko od ściany – smuga światła na ścianie
+      rect.rotation.set(dir === 'down' ? -Math.PI / 2 : dir === 'up' ? Math.PI / 2 : 0, dir === 'front' ? Math.PI : 0, 0);
+      g.add(rect);
+      obj.add(g);
+      obj.userData.lamp = g;
+      return;
+    }
+    if (!k) return;
     const h = item.h / 100;
     const spot = { floorLamp: [h * 0.85, 10], pendantLamp: [0.05, 14], tableLamp: [h * 0.7, 5], mirrorRoundLed: [h / 2, 3], mirrorRectLed: [h / 2, 3] }[item.type];
     if (!spot) return;
-    const g = new THREE.Group();
     const light = new THREE.PointLight('#ffc98a', spot[1] * k, 7, 2);
     light.position.y = spot[0];
     g.add(light);
@@ -587,6 +604,13 @@ export class Viewer {
       const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.035, 12, 8), new THREE.MeshBasicMaterial({ color: '#fff3d6' }));
       bulb.position.y = spot[0];
       g.add(bulb);
+    }
+    if (item.type === 'pendantLamp') {
+      // mleczny dyfuzor u dołu klosza – świeci jak zapalona żarówka
+      const disc = new THREE.Mesh(new THREE.CircleGeometry(item.w / 200 * 0.92, 32), new THREE.MeshBasicMaterial({ color: '#ffe7bf', side: THREE.DoubleSide }));
+      disc.rotation.x = Math.PI / 2;
+      disc.position.y = 0.004;
+      g.add(disc);
     }
     obj.add(g);
     obj.userData.lamp = g;

@@ -601,7 +601,8 @@ export const CATALOG = {
       shade.material = shade.material.clone();
       shade.material.side = THREE.DoubleSide;
       shade.material.emissive = new THREE.Color('#ffd9a0');
-      shade.material.emissiveIntensity = 0.35;
+      shade.material.emissiveIntensity = 0.12;
+      shade.userData.glow = 1.6; // świeci wieczorem i w nocy (scene.addLampLight)
       shade.castShadow = false;
       return g;
     },

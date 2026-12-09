@@ -713,3 +713,43 @@ for (const [id, w, d, shape, count] of [['25', 25, 25, 'quarter', 3], ['40', 40,
     params: { ...base.params, shape: { ...base.params.shape, def: shape }, count: { ...base.params.count, def: count } },
   };
 }
+
+// ---------- Listwy LED ----------
+const LED_COLORS = [['#ffcf8a', 'Ciepła biel'], ['#fff2dc', 'Neutralna biel'], ['#e4eeff', 'Zimna biel'], ['#ff3b3b', 'Czerwony'], ['#ff8a1f', 'Pomarańczowy'],
+  ['#3dff6e', 'Zielony'], ['#30e0ff', 'Turkusowy'], ['#3d7bff', 'Niebieski'], ['#a24bff', 'Fioletowy'], ['#ff4fa8', 'Różowy']];
+const LED_DIRS = [['down', 'W dół (pod szafkę / półkę)'], ['up', 'W górę (podświetlenie sufitu)'], ['front', 'Przed siebie (na pokój)'], ['back', 'Na ścianę (poświata za meblem / TV)']];
+
+function ledStrip(item, m) {
+  const g = new THREE.Group();
+  const { w, h, d } = item.m;
+  const vert = h > w, len = vert ? h : w;
+  const col = item.p?.color ?? '#ffcf8a', dir = item.p?.dir ?? (vert ? 'front' : 'down');
+  // profil aluminiowy + mleczny dyfuzor świecący kolorem LED
+  const pw = vert ? Math.max(w, 0.012) : len, ph = vert ? len : Math.max(h, 0.012), pd = Math.max(d, 0.012);
+  addBox(g, m('body'), pw, ph, pd, 0, 0, 0);
+  const diff = new THREE.MeshStandardMaterial({ color: '#ffffff', emissive: new THREE.Color(col), emissiveIntensity: 0.6, roughness: 0.4 });
+  const s = 0.006, face = { down: [0, -0.0005, 0], up: [0, ph + 0.0005 - s, 0], front: [0, 0, pd / 2], back: [0, 0, -pd / 2] }[dir] ?? [0, 0, pd / 2];
+  const geo = dir === 'down' || dir === 'up' ? new THREE.BoxGeometry(pw * 0.98, s, pd * 0.7) : new THREE.BoxGeometry(vert ? pw * 0.7 : pw * 0.98, vert ? ph * 0.98 : ph * 0.7, 0.002);
+  const strip = new THREE.Mesh(geo, diff);
+  strip.position.set(face[0], (dir === 'down' || dir === 'up') ? face[1] + s / 2 : ph / 2, face[2]);
+  strip.userData.glow = 3;
+  strip.userData.glowMin = 0.6; // LED świeci także w dzień
+  g.add(strip);
+  return g;
+}
+
+const LED_BASE = {
+  cat: 'Oświetlenie', icon: '💡', wallMount: true,
+  slots: { body: { label: 'Profil', mat: 'steel', color: '#c9ccd1' } },
+  build: ledStrip,
+};
+Object.assign(CATALOG, {
+  ledStrip: { ...LED_BASE, label: 'Listwa LED pozioma', dims: { w: 120, d: 2, h: 1.5 }, elev: 200,
+    params: { color: { label: 'Kolor światła', options: LED_COLORS, def: '#ffcf8a' }, dir: { label: 'Kierunek światła', options: LED_DIRS, def: 'up' } } },
+  ledStripUnder: { ...LED_BASE, label: 'Listwa LED pod szafki', dims: { w: 80, d: 2, h: 1 }, elev: 140,
+    params: { color: { label: 'Kolor światła', options: LED_COLORS, def: '#fff2dc' }, dir: { label: 'Kierunek światła', options: LED_DIRS, def: 'down' } } },
+  ledStripV: { ...LED_BASE, label: 'Listwa LED pionowa', dims: { w: 2, d: 2, h: 120 }, elev: 40,
+    params: { color: { label: 'Kolor światła', options: LED_COLORS, def: '#a24bff' }, dir: { label: 'Kierunek światła', options: LED_DIRS, def: 'front' } } },
+  ledStripTv: { ...LED_BASE, label: 'Podświetlenie LED za TV / meblem', dims: { w: 110, d: 2, h: 1.5 }, elev: 110,
+    params: { color: { label: 'Kolor światła', options: LED_COLORS, def: '#3d7bff' }, dir: { label: 'Kierunek światła', options: LED_DIRS, def: 'back' } } },
+});
