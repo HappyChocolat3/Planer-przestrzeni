@@ -161,8 +161,12 @@ function cornerShelf(item, m) {
   const { w, d } = item.m;
   const n = Math.max(1, item.p?.count ?? 3), gap = (item.p?.gap ?? 30) / 100, r = Math.min(w, d);
   for (let i = 0; i < n; i++) {
-    const shape = new THREE.Shape();
-    shape.moveTo(0, 0); shape.lineTo(r, 0); shape.absarc(0, 0, r, 0, Math.PI / 2, false); shape.lineTo(0, 0);
+    const shape = new THREE.Shape(), form = item.p?.shape ?? 'quarter', t = Math.min((item.p?.depth ?? 20) / 100, w, d);
+    if (form === 'L') { // dwa ramiona wzdłuż obu ścian, długości = szerokość i głębokość
+      shape.moveTo(0, 0); shape.lineTo(w, 0); shape.lineTo(w, t); shape.lineTo(t * 1.6, t); shape.quadraticCurveTo(t, t, t, t * 1.6); shape.lineTo(t, d); shape.lineTo(0, d); shape.lineTo(0, 0);
+    } else if (form === 'triangle') { shape.moveTo(0, 0); shape.lineTo(w, 0); shape.lineTo(0, d); shape.lineTo(0, 0); }
+    else if (form === 'square') { shape.moveTo(0, 0); shape.lineTo(w, 0); shape.lineTo(w, d); shape.lineTo(0, d); shape.lineTo(0, 0); }
+    else { shape.moveTo(0, 0); shape.lineTo(r, 0); shape.absarc(0, 0, r, 0, Math.PI / 2, false); shape.lineTo(0, 0); }
     const geo = new THREE.ExtrudeGeometry(shape, { depth: 0.022, bevelEnabled: false });
     geo.rotateX(Math.PI / 2);
     const mesh = new THREE.Mesh(geo, m('body'));
@@ -481,7 +485,11 @@ export const EXTRA4 = {
   shelfCorner: {
     label: 'Półka narożna', cat: 'Półki ścienne', icon: '◜', dims: { w: 30, d: 30, h: 2 }, elev: 100,
     slots: { body: { label: 'Półki', mat: 'oak', color: '#ffffff' } },
-    params: { count: { label: 'Liczba półek', min: 1, max: 6, def: 3 }, gap: { label: 'Odstęp [cm]', min: 15, max: 60, def: 30 } },
+    params: {
+      shape: { label: 'Kształt', options: [['quarter', 'Ćwierć koła'], ['triangle', 'Trójkąt'], ['square', 'Kwadrat'], ['L', 'L – wzdłuż obu ścian']], def: 'quarter' },
+      depth: { label: 'Głębokość ramion L [cm]', min: 12, max: 40, def: 20 },
+      count: { label: 'Liczba półek', min: 1, max: 6, def: 3 }, gap: { label: 'Odstęp [cm]', min: 15, max: 60, def: 30 },
+    },
     build: cornerShelf,
   },
   shelfLadder: {
@@ -691,5 +699,17 @@ for (const [len, style, d] of [[30, 'floating', 18], [45, 'floating', 20], [60, 
     label: `Półka ścienna ${len} cm`,
     dims: { w: len, d, h: 3 },
     params: { ...CATALOG.wallShelf.params, style: { ...CATALOG.wallShelf.params.style, def: style } },
+  };
+}
+
+// Półki narożne w gotowych rozmiarach
+for (const [id, w, d, shape, count] of [['25', 25, 25, 'quarter', 3], ['40', 40, 40, 'quarter', 2], ['Tri35', 35, 35, 'triangle', 3], ['Sq30', 30, 30, 'square', 3],
+  ['L60', 60, 60, 'L', 2], ['L80', 80, 60, 'L', 2], ['L100', 100, 100, 'L', 1], ['L150', 150, 90, 'L', 1]]) {
+  const base = CATALOG.shelfCorner;
+  CATALOG['shelfCorner' + id] = {
+    ...base,
+    label: shape === 'L' ? `Półka narożna L ${w}×${d} cm` : `Półka narożna ${{ quarter: 'okrągła', triangle: 'trójkątna', square: 'kwadratowa' }[shape]} ${w} cm`,
+    dims: { ...base.dims, w, d },
+    params: { ...base.params, shape: { ...base.params.shape, def: shape }, count: { ...base.params.count, def: count } },
   };
 }
