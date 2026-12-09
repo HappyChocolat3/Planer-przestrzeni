@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { buildItem, newItem, MIRRORS } from './furniture.js';
 
-const VER = 'v3'; // zmiana wersji = odświeżenie wszystkich miniaturek
+const VER = 'v4'; // zmiana wersji = odświeżenie wszystkich miniaturek
 const SIZE = 192;
 const mem = new Map();
 let renderer, scene, env;

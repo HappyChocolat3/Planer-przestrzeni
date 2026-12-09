@@ -1,8 +1,26 @@
 // Pomocnicze funkcje geometrii (wymiary w metrach).
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
-/** Prostopadłościan z UV w skali świata (1 jednostka UV = 1 m), żeby tekstury się nie rozciągały. */
+/** Prostopadłościan z UV w skali świata (1 jednostka UV = 1 m), żeby tekstury się nie rozciągały.
+ *  Krawędzie lekko zaokrąglone (2–4 mm) – łapią światło jak prawdziwe meble. */
 export function boxGeo(w, h, d) {
+  const r = Math.min(0.004, Math.min(w, h, d) * 0.25);
+  if (r < 0.0008) return plainBoxGeo(w, h, d);
+  const geo = new RoundedBoxGeometry(w, h, d, 2, r);
+  const pos = geo.attributes.position, uv = geo.attributes.uv, nor = geo.attributes.normal;
+  for (let i = 0; i < pos.count; i++) {
+    const nx = Math.abs(nor.getX(i)), ny = Math.abs(nor.getY(i)), nz = Math.abs(nor.getZ(i));
+    const x = pos.getX(i) + w / 2, y = pos.getY(i) + h / 2, z = pos.getZ(i) + d / 2;
+    if (ny >= nx && ny >= nz) uv.setXY(i, x, z);
+    else if (nx >= nz) uv.setXY(i, z, y);
+    else uv.setXY(i, x, y);
+  }
+  uv.needsUpdate = true;
+  return geo;
+}
+
+function plainBoxGeo(w, h, d) {
   const geo = new THREE.BoxGeometry(w, h, d);
   const uv = geo.attributes.uv;
   // kolejność ścian BoxGeometry: +x, -x, +y, -y, +z, -z (po 4 wierzchołki)

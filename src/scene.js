@@ -44,7 +44,8 @@ export class Viewer {
     r.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     r.shadowMap.enabled = true;
     r.shadowMap.type = THREE.PCFShadowMap;
-    r.toneMapping = THREE.ACESFilmicToneMapping;
+    r.toneMapping = THREE.NeutralToneMapping; // wierne kolory materiałów
+    r.toneMappingExposure = 0.88;
     container.appendChild(r.domElement);
 
     this.labels = new CSS2DRenderer();
@@ -55,15 +56,21 @@ export class Viewer {
     scene.background = new THREE.Color('#e9edf1');
     const pmrem = new THREE.PMREMGenerator(r);
     scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    scene.environmentIntensity = 0.55;
+    scene.environmentIntensity = 0.6;
 
-    scene.add(new THREE.HemisphereLight('#ffffff', '#b9a68e', 0.9));
-    const sun = (this.sun = new THREE.DirectionalLight('#fff4e5', 1.6));
-    sun.position.set(4, 9, 5);
+    scene.add((this.hemi = new THREE.HemisphereLight('#f4f7ff', '#c8b49a', 0.3)));
+    const sun = (this.sun = new THREE.DirectionalLight('#fff1dc', 3.0));
+    sun.position.set(-4, 7.5, 4.5); // z boku – cienie widoczne z domyślnej kamery
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
     sun.shadow.bias = -0.0004;
     sun.shadow.normalBias = 0.02;
+    sun.shadow.radius = 2.5; // miękkie brzegi cieni
+    sun.shadow.blurSamples = 16;
+    // delikatne światło z przeciwnej strony – bez czarnych, płaskich zacienionych boków
+    const fill = new THREE.DirectionalLight('#dfe8ff', 0.35);
+    fill.position.set(6, 4, -3);
+    scene.add(fill);
     scene.add(sun, sun.target);
 
     this.persp = new THREE.PerspectiveCamera(50, 1, 0.05, 300);
@@ -553,8 +560,9 @@ export class Viewer {
     const c = new EffectComposer(this.renderer, target);
     c.addPass(new RenderPass(this.scene, this.camera));
     const ao = new GTAOPass(this.scene, this.camera, size.x, size.y);
-    ao.updateGtaoMaterial({ radius: 0.35, distanceExponent: 1, thickness: 1, scale: 1.2, samples: 12 });
-    ao.blendIntensity = 0.85;
+    ao.updateGtaoMaterial({ radius: 0.5, distanceExponent: 1.5, thickness: 1, scale: 1.4, samples: 16 });
+    ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 16 });
+    ao.blendIntensity = 1;
     c.addPass(ao);
     c.addPass(new OutputPass());
     c.camera = this.camera;
