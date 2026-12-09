@@ -58,7 +58,7 @@ const CAT_GROUPS = [
   ['Łóżka', ['bed', 'bedUpholstered', 'bedSingle', 'nightstand']],
   ['Szafy', ['wardrobeSliding', 'wardrobe', 'wardrobeOpen', 'hallWardrobe']],
   ['Komody i szafki', ['dresser', 'dresserWide', 'sideboard', 'vitrine', 'tvStand', 'tvWall', 'shoeCabinet', 'dressingTable']],
-  ['Regały i półki', ['bookcase', 'wallShelf', 'shelfCube', 'shelfHex', 'shelfCorner', 'shelfLadder', 'pictureLedge']],
+  ['Regały i półki', ['bookcase', 'wallShelf', 'wallShelf30', 'wallShelf45', 'wallShelf60', 'wallShelf100', 'wallShelf120', 'wallShelf150', 'wallShelf180', 'wallShelf240', 'shelfCube', 'shelfHex', 'shelfCorner', 'shelfLadder', 'pictureLedge']],
   ['Szafki kuchenne', ['kBase', 'kDrawers', 'kCorner', 'kWall', 'kWallGlass', 'kWallFlap', 'kTall', 'kIsland']],
   ['Zlewy i AGD', ['kSink', 'kSinkDouble', 'kSinkDrainer', 'kSinkGranite', 'kOven', 'kTallOven', 'kTallFridge', 'kDishwasher', 'fridge', 'kHood', 'washer']],
   ['Łazienka', ['vanity', 'vanityDouble', 'vanityCountertop', 'bathtub', 'bathtubFree', 'shower', 'showerWalkIn', 'toilet', 'bathTall', 'towelRadiator']],

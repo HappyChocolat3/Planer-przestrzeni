@@ -683,3 +683,13 @@ Object.assign(CATALOG, {
     },
   },
 });
+
+// Półki ścienne w gotowych długościach (ten sam model, inna długość i styl na start)
+for (const [len, style, d] of [[30, 'floating', 18], [45, 'floating', 20], [60, 'wood', 20], [100, 'metal', 22], [120, 'floating', 24], [150, 'pipe', 25], [180, 'metal', 25], [240, 'floating', 25]]) {
+  CATALOG['wallShelf' + len] = {
+    ...CATALOG.wallShelf,
+    label: `Półka ścienna ${len} cm`,
+    dims: { w: len, d, h: 3 },
+    params: { ...CATALOG.wallShelf.params, style: { ...CATALOG.wallShelf.params.style, def: style } },
+  };
+}
