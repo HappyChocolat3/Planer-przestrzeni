@@ -27,7 +27,7 @@ const h = (tag, attrs = {}, ...kids) => {
 
 const store = new Store();
 const viewer = new Viewer($('#view'), store);
-window.planer = { store, viewer, newItem, putAsset }; // do debugowania w konsoli
+window.planer = { resizeWall, store, viewer, newItem, putAsset }; // do debugowania w konsoli
 {
   const sel = document.getElementById('timeOfDay');
   const saved = (() => { try { return localStorage.getItem('planer-time') || 'day'; } catch { return 'day'; } })();
@@ -399,7 +399,7 @@ function renderProps() {
   const isWall = item.type === 'wall';
   sec('Wymiary',
     h('div', { class: 'grid3' },
-      numField(isWall ? 'Długość' : 'Szer.', item.w, (v) => { item.w = v; fixPos(item); rebuild(); renderProps(); }, { min: 1, unit: 'cm' }),
+      numField(isWall ? 'Długość' : 'Szer.', item.w, (v) => { if (isWall) return resizeWall(item, v); item.w = v; fixPos(item); rebuild(); renderProps(); }, { min: 1, unit: 'cm' }),
       numField(isWall ? 'Grubość' : 'Głęb.', item.d, (v) => { item.d = v; fixPos(item); rebuild(); renderProps(); }, { min: 1, unit: 'cm' }),
       numField('Wys.', item.h, (v) => { item.h = v; rebuild(); renderProps(); }, { min: 1, unit: 'cm' }),
     ),
@@ -487,6 +487,73 @@ function presetButtons(item, rebuild) {
   if (!presets) return null;
   return h('div', { class: 'presets' }, h('span', {}, 'Typowe:'),
     presets.map(([w, d]) => h('button', { onclick: () => { item.w = w; if (d) item.d = d; fixPos(item); rebuild(); renderProps(); } }, d ? `${w}×${d}` : `${w}`)));
+}
+
+/** Zmiana długości ściany: połączone ściany idą za jej końcami, a drzwi, okna i rzeczy na ścianach razem z nimi.
+ *  Podłoga parteru dopasowuje się, jeśli przed zmianą pasowała do ścian. */
+function resizeWall(wall, newW) {
+  const lvId = viewer.level(wall.level).id;
+  const onLevel = (it) => viewer.level(it.level).id === lvId;
+  const walls = store.project.items.filter((it) => it.type === 'wall' && onLevel(it));
+  const roomLevel = viewer.level(store.project.levels[0].id).id === lvId;
+  const fitBefore = roomLevel && sameRect(roomFromWalls(walls), store.project.room);
+  const dirOf = (w) => { const a = (w.rot * Math.PI) / 180; return [Math.cos(a), Math.sin(a)]; };
+  const ends = (w) => { const [ux, uz] = dirOf(w); return [[w.x - ux * w.w / 2, w.z - uz * w.w / 2], [w.x + ux * w.w / 2, w.z + uz * w.w / 2]]; };
+  // rzeczy osadzone w ścianie / zawieszone na niej – przesuwane razem z nią
+  const attached = (w) => {
+    const [[ax, az], [bx, bz]] = ends(w), L = Math.hypot(bx - ax, bz - az) || 1;
+    return store.project.items.filter((it) => {
+      if (it === w || it.type === 'wall' || !onLevel(it) || !(['door', 'window'].includes(it.type) || CATALOG[it.type]?.wallMount)) return false;
+      const t = ((it.x - ax) * (bx - ax) + (it.z - az) * (bz - az)) / (L * L);
+      if (t < -0.02 || t > 1.02) return false;
+      const dist = Math.abs((it.x - ax) * (bz - az) - (it.z - az) * (bx - ax)) / L;
+      return dist <= w.d / 2 + (it.d ?? 0) + 3;
+    });
+  };
+  const seen = new Set([wall.id + ':0', wall.id + ':1']); // końce ścian już przesunięte
+  const moves = [];
+  const push = (P, dx, dz) => {
+    if (Math.hypot(dx, dz) < 0.01) return;
+    for (const w of walls) {
+      const e = ends(w), tol = (w.d + wall.d) / 2 + 2;
+      const i = e.findIndex(([x, z], k) => !seen.has(w.id + ':' + k) && Math.hypot(x - P[0], z - P[1]) <= tol);
+      if (i < 0) continue;
+      seen.add(w.id + ':' + i);
+      const [ux, uz] = dirOf(w), par = dx * ux + dz * uz, qx = dx - par * ux, qz = dz - par * uz;
+      const other = e[1 - i], hung = attached(w);
+      // wzdłuż ściany → zmiana długości (przesuwa się tylko ten koniec); w poprzek → przesunięcie całej ściany
+      w.w = Math.max(1, Math.round(w.w + (i === 1 ? par : -par)));
+      w.x = Math.round((w.x + (par * ux) / 2 + qx) * 10) / 10; w.z = Math.round((w.z + (par * uz) / 2 + qz) * 10) / 10;
+      for (const it of hung) { it.x += qx; it.z += qz; moves.push(it.id); }
+      moves.push(w.id);
+      if (Math.hypot(qx, qz) >= 0.01) { seen.add(w.id + ':' + (1 - i)); push(other, qx, qz); }
+    }
+  };
+  const [A, B] = ends(wall), [ux, uz] = dirOf(wall), dl = (wall.w - newW) / 2;
+  wall.w = newW;
+  push(A, ux * dl, uz * dl);
+  push(B, -ux * dl, -uz * dl);
+  if (fitBefore) { const r = roomFromWalls(walls); if (r) Object.assign(store.project.room, r); }
+  for (const id of new Set([wall.id, ...moves])) viewer.rebuildItem(id, false);
+  viewer.rebuildWalls(wall.level);
+  if (fitBefore) viewer.rebuildRoom();
+  store.commit();
+  renderProps();
+}
+
+/** Wnętrze prostokąta wyznaczonego przez ściany poziome i pionowe (albo null). */
+function roomFromWalls(walls) {
+  const hor = walls.filter((w) => Math.abs(Math.sin((w.rot * Math.PI) / 180)) < 0.01);
+  const ver = walls.filter((w) => Math.abs(Math.cos((w.rot * Math.PI) / 180)) < 0.01);
+  if (hor.length < 2 || ver.length < 2) return null;
+  const top = hor.reduce((a, b) => (b.z < a.z ? b : a)), bot = hor.reduce((a, b) => (b.z > a.z ? b : a));
+  const lef = ver.reduce((a, b) => (b.x < a.x ? b : a)), rig = ver.reduce((a, b) => (b.x > a.x ? b : a));
+  const x0 = lef.x + lef.d / 2, x1 = rig.x - rig.d / 2, z0 = top.z + top.d / 2, z1 = bot.z - bot.d / 2;
+  if (x1 - x0 < 50 || z1 - z0 < 50) return null;
+  return { x: (x0 + x1) / 2, z: (z0 + z1) / 2, w: Math.round(x1 - x0), d: Math.round(z1 - z0) };
+}
+function sameRect(a, b) {
+  return !!a && Math.abs(a.x - (b.x ?? 0)) < 3 && Math.abs(a.z - (b.z ?? 0)) < 3 && Math.abs(a.w - b.w) < 3 && Math.abs(a.d - b.d) < 3;
 }
 
 function fixPos(item) {
