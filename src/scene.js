@@ -16,7 +16,7 @@ import { buildItem, pointInPolygon, CATALOG } from './furniture.js';
 import { resolveAsset } from './assets.js';
 
 const IN_WALL = new Set(['door', 'window']);
-const FREE = new Set(['wall', 'railing', 'railingGlass', 'room', 'roofSlope', 'floorVoid']); // bez ograniczania do obrysu podłogi
+const FREE = new Set(['ceiling', 'wall', 'railing', 'railingGlass', 'room', 'roofSlope', 'floorVoid']); // bez ograniczania do obrysu podłogi
 const deg = THREE.MathUtils.degToRad;
 
 export class Viewer {
@@ -494,6 +494,8 @@ export class Viewer {
         }
         if (!vis) hiddenWalls.add(it.id);
       }
+      // sufit tylko w 3D i tylko gdy kamera jest pod nim (z góry widać wnętrze)
+      if (vis && it.type === 'ceiling') vis = in3d && this.camera === this.persp && cam.y < o.position.y - 0.02;
       o.visible = vis;
       if (it.type === 'wall') for (const c of o.children) if (c.children[0]?.userData.cap) c.visible = !in3d;
       if (it.type === 'room') o.traverse((c) => { if (c.isCSS2DObject) c.visible = vis && this.showRoomLabels !== false; });
@@ -545,6 +547,14 @@ export class Viewer {
         }
       });
     }
+  }
+
+  /** Kamera na wysokości oczu w środku pomieszczenia (widać sufit i ściany od środka). */
+  eyeView(cx, cz, depth) {
+    const y = this.levelElev(this.levelId) + 1.6;
+    this.controls.target.set(cx, y - 0.15, cz - depth * 0.2);
+    this.persp.position.set(cx, y, cz + depth * 0.35);
+    this.controls.update();
   }
 
   // ---------- pora dnia ----------

@@ -27,7 +27,7 @@ const h = (tag, attrs = {}, ...kids) => {
 
 const store = new Store();
 const viewer = new Viewer($('#view'), store);
-window.planer = { resizeWall, store, viewer, newItem, putAsset }; // do debugowania w konsoli
+window.planer = { addItem, eyeView, resizeWall, store, viewer, newItem, putAsset }; // do debugowania w konsoli
 {
   const sel = document.getElementById('timeOfDay');
   const saved = (() => { try { return localStorage.getItem('planer-time') || 'day'; } catch { return 'day'; } })();
@@ -74,7 +74,7 @@ const CAT_GROUPS = [
   ['Dla kota 🐈', ['catTree', 'catPost', 'catPostCeiling', 'catPostDouble', 'catPostCactus', 'catHouseCube', 'catHouseRoof', 'catHouseCave', 'catHouseTower', 'catWallTree', 'catWallSteps', 'catWallHammock', 'catWallBridge', 'catWallHouse', 'catBed', 'catLitter', 'catBowls', 'catScratcherWave']],
   ['Oświetlenie i dodatki', ['floorLamp', 'pendantLamp', 'ledStrip', 'ledStripUnder', 'ledStripV', 'ledStripTv', 'plant', 'rug', 'tv', 'coatRack', 'bench', 'radiator']],
   ['Antresola i schody', ['stairsU', 'stairs', 'stairsOpen', 'slab', 'floorVoid', 'roofSlope', 'railing', 'railingGlass']],
-  ['Ściany, drzwi i okna', ['wall', 'door', 'window']],
+  ['Ściany, sufity, drzwi i okna', ['wall', 'ceiling', 'door', 'window']],
 ];
 
 /** Obrazek miniaturki: od razu z pamięci albo dorysowany w tle. */
@@ -163,6 +163,17 @@ function addItem(type, at) {
   }
   if ((type === 'stairs' || type === 'stairsOpen') && upper()) item.h = upper().elev - cur.elev;
   if (type === 'wall') item.h = levelWallH(viewer.level());
+  if (type === 'ceiling') {
+    // sufit nad całym pomieszczeniem (obrys ze ścian poziomu albo podłoga parteru), tuż pod górą ścian
+    Object.assign(item, ceilingRect());
+    item.elev = levelWallH(viewer.level()) - item.h;
+    store.project.items.push(item);
+    store.commit('add');
+    viewer.rebuildItem(item.id);
+    viewer.select(item.id);
+    toast('Sufit widać, gdy kamera jest pod nim – użyj „👁 Widok z wnętrza” albo przybliż widok do środka');
+    return;
+  }
   const pos = at ?? freeSpot(item);
   Object.assign(item, viewer.constrain(item, pos.x, pos.z));
   store.project.items.push(item);
@@ -397,6 +408,9 @@ function renderProps() {
   const sec = (title, ...kids) => root.append(fold('item:' + title, title, title !== 'Położenie', kids));
 
   const isWall = item.type === 'wall';
+  if (item.type === 'ceiling') root.append(h('div', { class: 'note' }, 'Sufit widać tylko od środka pomieszczenia. ',
+    h('button', { class: 'small', onclick: eyeView }, '👁 Widok z wnętrza'), ' ',
+    h('button', { class: 'small', onclick: () => { item.elev = levelWallH(viewer.level(item.level)) - item.h; Object.assign(item, ceilingRect()); rebuild(); renderProps(); } }, 'Dopasuj do ścian')));
   sec('Wymiary',
     h('div', { class: 'grid3' },
       numField(isWall ? 'Długość' : 'Szer.', item.w, (v) => { if (isWall) return resizeWall(item, v); item.w = v; fixPos(item); rebuild(); renderProps(); }, { min: 1, unit: 'cm' }),
@@ -554,6 +568,23 @@ function roomFromWalls(walls) {
 }
 function sameRect(a, b) {
   return !!a && Math.abs(a.x - (b.x ?? 0)) < 3 && Math.abs(a.z - (b.z ?? 0)) < 3 && Math.abs(a.w - b.w) < 3 && Math.abs(a.d - b.d) < 3;
+}
+
+function ceilingRect() {
+  const lv = viewer.level().id;
+  const walls = store.project.items.filter((it) => it.type === 'wall' && viewer.level(it.level).id === lv);
+  const r = roomFromWalls(walls) ?? (lv === viewer.level(store.project.levels[0].id).id ? store.project.room : null);
+  if (r) return { x: r.x ?? 0, z: r.z ?? 0, w: r.w, d: r.d };
+  return {};
+}
+
+function eyeView() {
+  const sel = viewer.selectedId && store.item(viewer.selectedId);
+  const r = sel && (sel.type === 'ceiling' || sel.type === 'room') ? (sel.type === 'room' ? null : sel) : null;
+  const b = r ?? ceilingRect();
+  const room = store.project.room;
+  setViewMode('3d');
+  viewer.eyeView((b.x ?? room.x ?? 0) / 100, (b.z ?? room.z ?? 0) / 100, (b.d ?? room.d) / 100);
 }
 
 function fixPos(item) {
@@ -1312,6 +1343,7 @@ const actions = {
   undo: () => store.undo(),
   redo: () => store.redo(),
   camera: () => viewer.resetCamera(),
+  eye: () => eyeView(),
   polyhaven: () => openPolyHaven(),
   library: () => openLibrary(),
   import: () => $('#fileModel').click(),

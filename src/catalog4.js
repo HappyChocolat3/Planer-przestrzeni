@@ -753,3 +753,49 @@ Object.assign(CATALOG, {
   ledStripTv: { ...LED_BASE, label: 'Podświetlenie LED za TV / meblem', dims: { w: 110, d: 2, h: 1.5 }, elev: 110,
     params: { color: { label: 'Kolor światła', options: LED_COLORS, def: '#3d7bff' }, dir: { label: 'Kierunek światła', options: LED_DIRS, def: 'back' } } },
 });
+
+// ---------- Sufity ----------
+// Sufit widać tylko, gdy kamera jest pod nim (scene.updateVisibility) – z góry nie zasłania wnętrza.
+function ceiling(item, m) {
+  const g = new THREE.Group();
+  const { w, d, h } = item.m;
+  const style = item.p?.style ?? 'flat';
+  const noShadow = (o) => { o.castShadow = false; return o; };
+  noShadow(addBox(g, m('body'), w, h, d, 0, 0, 0));
+  if (style === 'beams') {
+    const step = (item.p?.spacing ?? 60) / 100, bw = 0.12, bh = 0.16;
+    for (let x = -w / 2 + step / 2; x < w / 2 - bw / 2; x += step) noShadow(addBox(g, m('trim'), bw, bh, d, x, -bh, 0));
+  } else if (style === 'coffered') {
+    const step = (item.p?.spacing ?? 80) / 100, rw = 0.08, rh = 0.1;
+    for (let x = -w / 2; x <= w / 2 + 0.001; x += step) noShadow(addBox(g, m('trim'), rw, rh, d, Math.min(x, w / 2 - rw / 2), -rh, 0));
+    for (let z = -d / 2; z <= d / 2 + 0.001; z += step) noShadow(addBox(g, m('trim'), w, rh, rw, 0, -rh, Math.min(z, d / 2 - rw / 2)));
+  } else if (style === 'slats') {
+    const step = (item.p?.spacing ?? 9) / 100, sw = 0.04, sh = 0.03;
+    for (let x = -w / 2 + sw; x < w / 2 - sw / 2; x += step) noShadow(addBox(g, m('trim'), sw, sh, d - 0.04, x, -sh - 0.01, 0));
+  } else if (style === 'dropped') {
+    // sufit podwieszany: obniżona rama dookoła i ukryta taśma LED świecąca na środek sufitu
+    const drop = (item.p?.drop ?? 12) / 100, band = Math.min(0.45, w / 4, d / 4), t = 0.03;
+    for (const [bw, bd, x, z] of [[w, band, 0, -d / 2 + band / 2], [w, band, 0, d / 2 - band / 2], [band, d - 2 * band, -w / 2 + band / 2, 0], [band, d - 2 * band, w / 2 - band / 2, 0]]) {
+      noShadow(addBox(g, m('body'), bw, t, bd, x, -drop, z));
+    }
+    for (const [lw, ld, x, z] of [[w - 2 * band, 0.02, 0, -d / 2 + band], [w - 2 * band, 0.02, 0, d / 2 - band], [0.02, d - 2 * band, -w / 2 + band, 0], [0.02, d - 2 * band, w / 2 - band, 0]]) {
+      const led = new THREE.Mesh(new THREE.BoxGeometry(lw, 0.01, ld), new THREE.MeshStandardMaterial({ color: '#ffffff', emissive: new THREE.Color(item.p?.led ?? '#ffcf8a'), emissiveIntensity: 0.6 }));
+      led.position.set(x, -drop + t + 0.006, z);
+      led.userData.glow = 3; led.userData.glowMin = 0.6;
+      g.add(led);
+    }
+  }
+  return g;
+}
+
+CATALOG.ceiling = {
+  label: 'Sufit', cat: 'Architektura', icon: '▔', dims: { w: 300, d: 300, h: 3 }, elev: 262,
+  slots: { body: { label: 'Sufit', mat: 'paint', color: '#fbfaf7' }, trim: { label: 'Belki / kasetony / lamele', mat: 'oak', color: '#ffffff' } },
+  params: {
+    style: { label: 'Rodzaj', options: [['flat', 'Gładki'], ['dropped', 'Podwieszany z LED'], ['beams', 'Belki'], ['coffered', 'Kasetonowy'], ['slats', 'Lamele drewniane']], def: 'flat' },
+    spacing: { label: 'Rozstaw belek / lameli [cm]', min: 6, max: 150, def: 60 },
+    drop: { label: 'Obniżenie ramy [cm]', min: 5, max: 40, def: 12 },
+    led: { label: 'Kolor LED', options: LED_COLORS, def: '#ffcf8a' },
+  },
+  build: ceiling,
+};
