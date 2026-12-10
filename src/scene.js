@@ -11,6 +11,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUniformsLib.js';
 RectAreaLightUniformsLib.init();
 import { boxGeo } from './geometry.js';
+import { shiftWall } from './walls.js';
 import { getMaterial } from './materials.js';
 import { buildItem, pointInPolygon, CATALOG } from './furniture.js';
 import { resolveAsset } from './assets.js';
@@ -841,7 +842,16 @@ export class Viewer {
         this.select(id);
         const item = this.store.item(id);
         if (item.locked) return;
-        if (item.type === 'wall' && this.mode === '3d') return; // w 3D ściany nie przesuwamy (łatwo o pomyłkę)
+        if (item.type === 'wall') {
+          // ściana: przesuwanie tylko w poprzek (sąsiednie ściany się wydłużają / skracają)
+          const p = this.floorPoint(ev);
+          if (!p) return;
+          const r = deg(item.rot);
+          drag = { id, wall: true, p0: p, n: [-Math.sin(r), Math.cos(r)], done: 0, moved: false };
+          this.controls.enabled = false;
+          el.setPointerCapture(ev.pointerId);
+          return;
+        }
         if (item.type === 'room' && !item.movable) return; // pomieszczenie tylko zaznaczamy
         const host = CATALOG[item.type]?.wallMount ? this.hostWall(item) : null;
         if (host) {
@@ -897,6 +907,18 @@ export class Viewer {
       if (!p) return;
       if (!drag.moved && Math.hypot(ev.clientX - down.x, ev.clientY - down.y) < 4) return;
       drag.moved = true;
+      if (drag.wall) {
+        const item = this.store.item(drag.id);
+        const s = this.snap || 1;
+        const off = Math.round((((p.x - drag.p0.x) * drag.n[0] + (p.z - drag.p0.z) * drag.n[1]) * 100) / s) * s;
+        const step = off - drag.done;
+        if (Math.abs(step) < 0.5) return;
+        drag.done = off;
+        const d = [drag.n[0] * step, drag.n[1] * step];
+        this.applyWallShift(item, shiftWall(this.store.project, (it) => this.level(it.level).id, item, d, d));
+        this.onItemMoved(item, false);
+        return;
+      }
       if (drag.plan) {
         const plan = this.level().plan;
         plan.x = Math.round(drag.px + p.x * 100 - drag.sx);
@@ -934,6 +956,14 @@ export class Viewer {
     };
     el.addEventListener('pointerup', end);
     el.addEventListener('pointercancel', end);
+  }
+
+  /** Odświeża to, co zmieniło się po przesunięciu / zmianie długości ściany. */
+  applyWallShift(wall, r) {
+    for (const id of r.changed) this.rebuildItem(id, false);
+    this.rebuildWalls(wall.level);
+    if (r.room) this.rebuildRoom();
+    this.updateSelection();
   }
 
   /** Ściana, na której wisi element: { wall, side, along } albo null. */
